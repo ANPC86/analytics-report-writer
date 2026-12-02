@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workbook walkthrough: ticket backlog forecast</title>
+<!--
+  Example: a workbook walkthrough. It takes a learner through an invented Excel workbook sheet by
+  sheet, so they can explain it and re-do its key calculation. The team, the workbook and every
+  figure are invented. The worksheet excerpts stand in for a workbook file that is not included.
+  Built on the single-file page shell. The shell's styles and script are unchanged; this guide's
+  own styles sit at the end of the style block and its own script sits before the shell's script.
+
+  Single-file page shell. No build step, no external requests: open the file in a browser.
+  How it works: every <section class="page"> is one screen. The script builds the menu from the
+  sections, shows one at a time and keeps the address bar in step, so a link to "#some-id" opens
+  that screen. Without JavaScript all sections show in order, and printing always shows them all.
+  To adapt: change the title, the tokens under :root and the sections. Delete the parts you do not use.
+-->
+<style>
+/* Tokens. Every colour on the page is one of these, with a light and a dark value. */
+:root {
+  color-scheme: light;
+  --bg: #E7E2D6; --surface: #F3EFE6; --ink: #1F1E1C; --ink-2: #4A4741;
+  --rule: #B7B0A1; --edge: #6B665D; --wash: #D9D3C4; --code-bg: #DCD6C8;
+  --accent: #16555A; --accent-ink: #FFFFFF; --warn: #8A4A14;
+  /* Chart series: each pairs a colour with its own line pattern and marker shape. */
+  --s1: #1F1E1C; --s2: #16555A; --s3: #9A4F12; --hist: #7A756B;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+/* The dark palette is for screens. Print always uses the light one. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+  }
+}
+
+* { box-sizing: border-box; }
+html { font-size: 17.5px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--sans); }
+h1, h2, h3, p, figure, ul, ol, dl, dd { margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; font-weight: 650; text-wrap: balance; }
+h2 { font-size: 1.4rem; line-height: 1.2; font-weight: 650; }
+h3 { font-size: 1.08rem; line-height: 1.3; font-weight: 650; }
+a { color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
+p code, li code, td code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+
+.skip { position: fixed; top: -120px; left: 1rem; z-index: 20; background: var(--surface); color: var(--ink); padding: 0.7rem 1rem; border: 2px solid var(--ink); }
+.skip:focus { top: 1rem; }
+
+/* Masthead: title, data label, the two switches, and a position bar. */
+.mast { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 2px solid var(--ink); }
+.mast-in { max-width: 1320px; margin: auto; padding: 10px clamp(1rem, 3vw, 2.5rem); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.brand { font-weight: 700; margin-right: auto; }
+.badge { font-size: 0.86rem; font-weight: 650; padding: 2px 9px; border: 2px dashed var(--edge); border-radius: 5px; white-space: nowrap; }
+.tools { display: flex; gap: 8px; }
+.tools button { font: 650 0.9rem/1 var(--sans); min-height: 40px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.tools button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.meter { height: 6px; background: var(--wash); }
+.meter span { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* Layout: a menu rail beside one reading column. */
+.layout { max-width: 1320px; margin: auto; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+.rail { padding: 2rem 1.2rem 2rem clamp(1rem, 3vw, 2.5rem); border-right: 1px solid var(--rule); }
+.rail nav { position: sticky; top: 84px; display: grid; gap: 2px; }
+.rail .group { margin: 1.1rem 0 0.3rem; font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.rail .group:first-child { margin-top: 0; }
+.rail a { display: block; padding: 0.4rem 0.7rem; border-left: 4px solid transparent; color: var(--ink); text-decoration: none; border-radius: 0 5px 5px 0; }
+.rail a:hover { background: var(--wash); }
+.rail a[aria-current="page"] { background: var(--wash); border-left-color: var(--accent); font-weight: 700; }
+.mobile-nav { display: none; }
+main { min-width: 0; padding: clamp(1.4rem, 3vw, 2.8rem) clamp(1rem, 4vw, 3.5rem) 3rem; }
+main:focus { outline: none; }
+.page { display: grid; gap: 1.3rem; align-content: start; }
+.page > * { min-width: 0; }
+/* A link to a screen always lands at the top of the window. A link to an id inside one clears the sticky top bar. */
+.page { scroll-margin-top: 100vh; }
+.page [id] { scroll-margin-top: 7rem; }
+.where { font-size: 0.92rem; font-weight: 650; color: var(--ink-2); }
+.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 62ch; }
+.page p, .page li { max-width: 70ch; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.pager a { font-weight: 650; padding: 0.55rem 0.2rem; min-height: 44px; display: inline-flex; align-items: center; }
+.pager span { font-size: 0.92rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Components. */
+.panel { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 1.1rem 1.2rem; display: grid; gap: 0.7rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kpi { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.9rem 1rem; }
+.kpi .label { font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+.kpi .value { font-size: 2rem; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .base { font-size: 0.9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Callouts: the word names the kind and each kind has its own border shape. */
+.callout { border: 2px solid var(--edge); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.3rem; background: var(--surface); }
+.callout > b:first-child { font-size: 0.9rem; }
+.callout.check { border-style: double; border-width: 5px; }
+.callout.risk { border-style: dashed; border-color: var(--warn); }
+.callout.risk > b:first-child { color: var(--warn); }
+.steps { list-style: none; padding: 0; counter-reset: step; display: grid; }
+.steps > li { counter-increment: step; position: relative; padding: 0.85rem 0 0.85rem 3rem; border-bottom: 1px solid var(--rule); display: grid; gap: 0.3rem; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.8rem; width: 2rem; height: 2rem; display: grid; place-content: center; border: 2px solid var(--ink); border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); }
+thead th { border-bottom: 2px solid var(--ink); font-size: 0.88rem; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmd { border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--code-bg); }
+.cmd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 6px 4px 12px; background: var(--surface); border-bottom: 2px solid var(--ink); font-size: 0.88rem; font-weight: 650; }
+.cmd-head button { font: 650 0.86rem/1 var(--sans); min-height: 34px; padding: 4px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.cmd pre { margin: 0; padding: 0.8rem 1rem; overflow-x: auto; line-height: 1.5; white-space: pre; }
+.cmd pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; } /* for prose, such as a request to paste into chat */
+details.reveal { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.7rem 1rem; }
+details.reveal summary { cursor: pointer; font-weight: 650; min-height: 30px; }
+details.reveal > *:not(summary) { margin-top: 0.6rem; }
+figure { display: grid; gap: 0.5rem; }
+figcaption { font-size: 0.92rem; color: var(--ink-2); max-width: 70ch; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+
+/* Present mode: no menu rail, larger type, for a shared screen or a projector. */
+:root[data-mode="present"] { font-size: 21px; }
+:root[data-mode="present"] .rail { display: none; }
+:root[data-mode="present"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+
+@media (max-width: 860px) {
+  .layout { display: block; }
+  .rail { display: none; }
+  .mobile-nav { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--rule); }
+  .mobile-nav label { font-weight: 650; }
+  .mobile-nav select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--edge); border-radius: 6px; padding: 0.3rem; }
+  #btn-present { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) { .meter span { transition: width 0.2s ease; } }
+@media print {
+  .mast, .rail, .mobile-nav, .pager, .skip, .cmd-head button { display: none !important; }
+  .layout { display: block; }
+  .page { display: grid !important; break-after: page; margin-bottom: 2rem; }
+  body { background: #fff; color: #000; }
+  /* A wide table cannot scroll on paper, so it is set smaller and allowed its full width. */
+  .tablewrap { overflow: visible; }
+  table { font-size: 0.72rem; }
+  th, td { padding: 0.35rem 0.4rem; }
+  .callout, .kpi, .panel p, tr, .steps > li { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}
+
+/* ---- This guide's own styles. Everything above is the unchanged shell. No new colours: only shell tokens. ---- */
+.kpis.four { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+kbd { padding: 0 0.3rem; border: 1.5px solid var(--edge); border-radius: 4px; background: var(--surface); }
+.onward { font-weight: 650; }
+.onward a { display: inline-flex; align-items: center; min-height: 44px; }
+.pair { display: grid; gap: 1.3rem 2rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+.pair > .read { display: grid; gap: 0.7rem; }
+.cells tbody th { font-family: var(--mono); font-weight: 650; white-space: nowrap; }
+.callout ul { padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+
+/* Preview: three radio options, the result in words, and a bar against the day-21 marker. */
+.choice { border: 0; padding: 0; margin: 0; min-width: 0; }
+.choice legend { padding: 0; margin-bottom: 0.5rem; font-weight: 650; }
+.choice-row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.choice-row label { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 46px; padding: 0.3rem 0.9rem; border: 3px solid transparent; border-radius: 6px; box-shadow: 0 0 0 2px var(--edge) inset; background: var(--bg); background-clip: padding-box; cursor: pointer; }
+.choice-row input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+/* The chosen option is marked three ways: the native radio dot, a heavier edge and heavier type. */
+.choice-row label:has(input:checked) { border-color: var(--ink); box-shadow: none; background: var(--wash); font-weight: 700; }
+.readout { display: grid; gap: 0.2rem; }
+.readout-value { font-size: 1.9rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* The bar's length is the number of working days. The freeze is a dashed line with its own label,
+   so it does not depend on colour. The line sits on a strip of the panel colour so that it stays
+   visible where the bar passes behind it. */
+.daybar { position: relative; padding-top: 2.4rem; margin: 0 2px; }
+.daybar-label { position: absolute; top: 0; transform: translateX(-50%); font-weight: 700; white-space: nowrap; }
+.daybar-track { position: relative; height: 2.3rem; margin: 0 -2px; background: var(--wash); border: 2px solid var(--edge); }
+.daybar-fill { display: flex; align-items: center; justify-content: flex-end; height: 100%; width: 0; padding-right: 0.5rem; overflow: hidden; white-space: nowrap; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.daybar-marker { position: absolute; top: -0.7rem; bottom: -0.7rem; width: 12px; margin-left: -6px; background: var(--surface); }
+.daybar-marker::before { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; border-left: 4px dashed var(--ink); }
+.daybar-axis { position: relative; height: 1.7rem; margin-top: 1rem; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.daybar-axis span { position: absolute; top: 0; transform: translateX(-50%); }
+.daybar-axis span::before { content: ""; position: absolute; left: 50%; top: -0.45rem; height: 0.4rem; border-left: 2px solid var(--edge); }
+.daybar-axis span:first-child { transform: none; }
+.daybar-axis span:first-child::before { left: 0; }
+.daybar-unit { font-size: 0.92rem; color: var(--ink-2); }
+
+/* Worksheet excerpt: an HTML table drawn as a spreadsheet region, with column letters across the
+   top and row numbers down the side. A formula is shown under the value it produces. */
+.sheet figcaption { color: var(--ink); font-weight: 650; }
+.sheet .tablewrap { justify-self: start; width: fit-content; max-width: 100%; border: 2px solid var(--edge); border-radius: 6px; background: var(--surface); }
+table.xl { width: auto; font-size: 0.92rem; line-height: 1.35; }
+table.xl th, table.xl td { padding: 0.35rem 0.6rem; border: 1px solid var(--rule); }
+table.xl tr > :first-child { border-left: 0; }
+table.xl tr > :last-child { border-right: 0; }
+table.xl thead th { border-top: 0; border-bottom: 1px solid var(--edge); }
+table.xl tbody tr:last-child > * { border-bottom: 0; }
+table.xl thead th, table.xl tbody th { background: var(--wash); color: var(--ink-2); font-size: 0.86rem; font-weight: 650; text-align: center; }
+table.xl tbody th { min-width: 2.3rem; border-right: 1px solid var(--edge); vertical-align: middle; }
+table.xl td { min-width: 4.4rem; height: 2rem; }
+table.xl td.h { font-weight: 700; }
+table.xl td.lbl { min-width: 11rem; }
+table.xl td.gap { color: var(--ink-2); font-size: 0.86rem; font-style: italic; }
+table.xl td.key { outline: 3px solid var(--ink); outline-offset: -3px; }
+/* A long formula is written as whole parts with <wbr> between them, so it wraps after a comma
+   or an operator and never inside a reference. A formula with no <wbr> stays on one line. */
+table.xl code.fx { display: block; width: fit-content; max-width: 35ch; margin-top: 0.25rem; font-size: 0.8rem; line-height: 1.4; white-space: normal; overflow-wrap: break-word; text-align: left; }
+table.xl code.fx span, table.xl code.fx:not(:has(wbr)) { white-space: nowrap; }
+table.xl td.num code.fx, table.xl td.num .tag { margin-left: auto; }
+.tag { display: block; width: fit-content; margin-top: 0.25rem; padding: 0 0.35rem; border: 1.5px solid var(--edge); border-radius: 4px; font-size: 0.8rem; font-weight: 650; white-space: nowrap; }
+.sheet-key { font-size: 0.92rem; color: var(--ink-2); }
+@media (prefers-reduced-motion: no-preference) { .daybar-fill { transition: width 0.25s ease; } }
+@media print { .onward { display: none; } .sheet .tablewrap { overflow: visible; max-width: none; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+
+<header class="mast">
+  <div class="mast-in">
+    <span class="brand">Workbook walkthrough: ticket backlog forecast</span>
+    <span class="badge">Synthetic data</span>
+    <div class="tools">
+      <button type="button" id="btn-present" aria-pressed="false">Present</button>
+      <button type="button" id="btn-theme">Theme: auto</button>
+    </div>
+  </div>
+  <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+</header>
+
+<div class="layout">
+  <aside class="rail"><nav id="nav" aria-label="Sections"></nav></aside>
+  <div class="mobile-nav"><label for="picker">Section</label><select id="picker"></select></div>
+
+  <main id="content" tabindex="-1">
+
+    <!-- One <section class="page"> per screen. data-title names it in the menu; data-group puts it under a heading. -->
+    <!-- Screen 1. The question, a preview the learner can change, then the steps to re-do the sum in the workbook. -->
+    <section class="page" id="try-it" data-title="Try the forecast" data-group="Try it">
+      <p class="where">Try it</p>
+      <h1>Will the ticket backlog clear before the release freeze?</h1>
+      <p class="lede">Not with today's five agents. They need 30.0 working days and the freeze is in 21. Six agents clear it with 4.8 working days to spare.</p>
+      <p>This guide is for someone who has been handed the support team's forecast workbook and has to explain it. By the end you can say where each number comes from and work out the answer yourself. Allow about 20 minutes. The team, the workbook and every figure are invented.</p>
+
+      <h2>The starting numbers</h2>
+      <div class="kpis four">
+        <div class="kpi"><p class="label">Open backlog today</p><p class="value">420</p><p class="base">tickets waiting to be closed</p></div>
+        <div class="kpi"><p class="label">New tickets per working day</p><p class="value">46</p><p class="base">average of the last 20 working days</p></div>
+        <div class="kpi"><p class="label">Closed per agent per working day</p><p class="value">12</p><p class="base">the team has 5 agents today</p></div>
+        <div class="kpi"><p class="label">Working days until the freeze</p><p class="value">21</p><p class="base">4 weeks and 1 day</p></div>
+      </div>
+
+      <div class="panel" id="preview">
+        <h2>Change the staffing and watch the answer</h2>
+        <fieldset class="choice">
+          <legend>Agents working on the backlog</legend>
+          <div class="choice-row">
+            <label><input type="radio" name="agents" value="5" checked> 5 agents (today)</label>
+            <label><input type="radio" name="agents" value="6"> 6 agents</label>
+            <label><input type="radio" name="agents" value="7"> 7 agents</label>
+          </div>
+        </fieldset>
+        <noscript><p>The three options need JavaScript. The table under the bar gives all three results.</p></noscript>
+        <div class="readout" aria-live="polite" aria-atomic="true">
+          <p class="readout-value" id="out-days">30.0 working days to clear</p>
+          <p id="out-sum">5 agents close 60 tickets a day. 46 arrive, so the backlog falls by 14 a day.</p>
+          <p id="out-verdict">That is 9.0 working days <b>after</b> the freeze on day 21.</p>
+        </div>
+        <!-- Positions are percentages of a 0 to 32 day scale: 21 / 32 = 65.625%. The script sets them again from the scenario object. -->
+        <div class="daybar" id="daybar" role="img" aria-label="Bar chart. The backlog clears on working day 30.0. A dashed line marks the freeze on day 21.">
+          <span class="daybar-label" id="bar-label" style="left:65.625%">Freeze: day 21</span>
+          <div class="daybar-track">
+            <div class="daybar-fill" id="bar-fill" style="width:93.75%">30.0 days</div>
+            <span class="daybar-marker" id="bar-marker" style="left:65.625%"></span>
+          </div>
+          <div class="daybar-axis" id="bar-axis"><span style="left:0%">0</span><span style="left:31.25%">10</span><span style="left:62.5%">20</span><span style="left:93.75%">30</span></div>
+        </div>
+        <p class="daybar-unit">Working days from today. The bar ends where the backlog reaches zero. The dashed line is the freeze.</p>
+        <h3>The same three results as a table</h3>
+        <div class="tablewrap"><table>
+          <thead><tr><th scope="col">Agents</th><th scope="col" class="num">Closed per day</th><th scope="col" class="num">Net cleared per day</th><th scope="col" class="num">Working days to clear</th><th scope="col">Against the freeze on day 21</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">5 (today)</th><td class="num">60</td><td class="num">14</td><td class="num">30.0</td><td>9.0 days after</td></tr>
+            <tr><th scope="row">6</th><td class="num">72</td><td class="num">26</td><td class="num">16.2</td><td>4.8 days before</td></tr>
+            <tr><th scope="row">7</th><td class="num">84</td><td class="num">38</td><td class="num">11.1</td><td>9.9 days before</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <h2>Re-do it in the workbook</h2>
+      <p>Choosing an option above changes nothing outside this page. The steps below repeat the same sum in Excel, one cell at a time, so you can see that nothing else is going on.</p>
+      <div class="callout"><b>Note</b><p>The workbook is invented and no workbook file comes with this example. The worksheet excerpts on the screens that follow stand in for it. To follow the steps in Excel anyway, type 420, 46, 12, 6 and 21 into cells B3 to B7 of a blank sheet. The formulas in steps 3 to 5 then work as written. A blank sheet has no workbook answers in column B to compare with, and it shows more decimal places, for example 16.15385 where the workbook shows 16.2.</p></div>
+      <p><b>Safe to change:</b> Forecast <b>B6</b>, <b>B7</b> and the blank cells <b>C9</b> to <b>C11</b>. <b>Leave alone:</b> <b>B3</b> to <b>B5</b>. They are links to other sheets, and typing over one breaks the link. If you are unsure what you changed, close the workbook without saving.</p>
+      <ol class="steps">
+        <li><h3>Open the Forecast sheet and find the five inputs</h3>
+          <p>Click the <b>Forecast</b> tab. To go straight to an address, press <kbd>Ctrl</kbd> + <kbd>G</kbd>, type it and press Enter. You should see 420 in <b>B3</b>, 46.0 in <b>B4</b>, 12.0 in <b>B5</b>, 6 in <b>B6</b> and 21 in <b>B7</b>. <a href="#forecast">The Forecast screen</a> shows the same cells.</p></li>
+        <li><h3>Set the staffing to today's five agents</h3>
+          <p>Type <code>5</code> in <b>Forecast B6</b> and press Enter. You should see B9 change from 72 to 60, and B11 from 16.2 to 30.0.</p></li>
+        <li><h3>Work out how many tickets the team closes in a day</h3>
+          <div class="cmd"><div class="cmd-head"><span>Type in Forecast C9</span><button type="button" data-copy>Copy</button></div><pre>=B6*B5</pre></div>
+          <p>You should see 60: five agents at 12 each. It matches the workbook's own figure in B9, the cell to its left.</p></li>
+        <li><h3>Take away the tickets that arrive</h3>
+          <div class="cmd"><div class="cmd-head"><span>Type in Forecast C10</span><button type="button" data-copy>Copy</button></div><pre>=C9-B4</pre></div>
+          <p>You should see 14. Each working day the backlog gets 14 tickets smaller.</p></li>
+        <li><h3>Divide the backlog by that daily fall</h3>
+          <div class="cmd"><div class="cmd-head"><span>Type in Forecast C11</span><button type="button" data-copy>Copy</button></div><pre>=B3/C10</pre></div>
+          <p>You should see 30.0 working days. B7 says the freeze is on day 21, so five agents finish 9 working days late.</p></li>
+        <li><h3>Try six agents, then seven</h3>
+          <p>Type <code>6</code> in <b>B6</b>, then <code>7</code>. Your C11 should read 16.2, then 11.1. Both are under 21.</p></li>
+        <li><h3>Break it on purpose</h3>
+          <p>Type <code>3</code> in <b>B6</b>. Three agents close 36 a day while 46 arrive, so the backlog grows. Your C11 shows -42.0, which is not a number of days anyone can use. The workbook's own B11 shows the words <b>Backlog does not clear</b> instead. <a href="#ground-rules">The Ground rules screen</a> shows the test behind that.</p></li>
+        <li><h3>Put the staffing back</h3>
+          <p>Type <code>6</code> in <b>B6</b>. You should see B11 return to 16.2. The workbook is now as you found it, apart from your three formulas in column C.</p></li>
+      </ol>
+      <details class="reveal"><summary>Before you open it: which staffing level would you pick, and why?</summary>
+        <p><b>Six agents</b> is the smallest team that clears the backlog in time: 16.2 working days against 21.</p>
+        <p>Check the margin before you settle on it. The backlog has to fall by 20 a day to reach zero on day 21 (420 divided by 21). Six agents close 72, so intake can rise from 46 to 52 a day, about 13%, before they miss. In the last four weeks no week averaged more than 47.0 a day. The sixth agent also has room to be slower than the rest: 6 tickets a day, half the team average, is enough.</p>
+        <p>Seven agents clear in 11.1 working days and still make the freeze at up to 64 new tickets a day. Pick seven if you expect a jump in tickets before the freeze. Five is not an option: 30.0 working days is 9 days late.</p>
+        <p>The workbook gives the figures and the margins. Which risk to accept is the team lead's decision.</p>
+      </details>
+      <p class="onward"><a href="#overview">Next: the Overview sheet</a></p>
+    </section>
+
+    <!-- Screens 2 to 8. One per worksheet, each in the same order: the sheet's question, a short
+         introduction, the excerpt, the cells to look at, how to read it, a prompt, the next sheet. -->
+    <section class="page" id="overview" data-title="Overview" data-group="The workbook">
+      <p class="where">The workbook, sheet 1 of 7</p>
+      <h1>What is the answer, and what does it depend on?</h1>
+      <p class="lede">The Overview sheet puts the three staffing levels side by side, so the answer can be read without opening another sheet. Start here, then use the other six sheets to check where each figure comes from.</p>
+      <figure class="sheet">
+        <figcaption id="cap-overview">Worksheet excerpt: Overview, cells A2 to D9</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-overview"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">2</th><td class="h">Answer</td><td colspan="3">Not with 5 agents. Yes with 6 or 7.</td></tr>
+            <tr><th scope="row">3</th><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">4</th><td class="h lbl">Agents</td><td class="num">5</td><td class="num">6</td><td class="num">7</td></tr>
+            <tr><th scope="row">5</th><td>Closed per day</td><td class="num">60</td><td class="num">72<code class="fx">=C4*Forecast!$B$5</code></td><td class="num">84</td></tr>
+            <tr><th scope="row">6</th><td>Net cleared per day</td><td class="num">14</td><td class="num">26<code class="fx">=C5-Forecast!$B$4</code></td><td class="num">38</td></tr>
+            <tr><th scope="row">7</th><td>Working days to clear</td><td class="num">30.0</td><td class="num key">16.2<code class="fx"><span>=IF(C6&lt;=0,</span><wbr><span>"Does not clear",</span><wbr><span>Forecast!$B$3/C6)</span></code></td><td class="num">11.1</td></tr>
+            <tr><th scope="row">8</th><td>Days to spare (minus means late)</td><td class="num">-9.0</td><td class="num">4.8<code class="fx"><span>=IF(C6&lt;=0,"",</span><wbr><span>Forecast!$B$7-C7)</span></code></td><td class="num">9.9</td></tr>
+            <tr><th scope="row">9</th><td>Highest intake that still clears in time</td><td class="num">40.0</td><td class="num">52.0<code class="fx"><span>=C5-Forecast!$B$3/</span><wbr><span>Forecast!$B$7</span></code></td><td class="num">64.0</td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. Column C shows its formulas, and columns B and D hold the same ones for their own column. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B2</th><td>The answer in words. Someone typed it, so it does not update. Check it against rows 7 and 8 whenever an input changes.</td></tr>
+          <tr><th scope="row">B7:D7</th><td>Working days to clear with 5, 6 and 7 agents: 30.0, 16.2 and 11.1. The freeze is on day 21.</td></tr>
+          <tr><th scope="row">B8:D8</th><td>Days to spare. -9.0 means five agents finish 9 working days after the freeze. Six finish 4.8 days before it, and seven 9.9 days before.</td></tr>
+          <tr><th scope="row">B9:D9</th><td>How high daily intake can go before each staffing level misses the freeze. For six agents it is 52.0, against the 46.0 measured.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>Read down one column at a time: what that many agents close, what is left after new tickets arrive, and how long the backlog then lasts. Row 9 is the margin. Six agents are safe until intake reaches 52 a day, 13% above the measured 46. Five agents would clear in time only if intake fell to 40 a day.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Without looking at the sheet, give a colleague the answer in two sentences: one for the staffing level and one for the condition it depends on.</p></div>
+      </div>
+      <p class="onward"><a href="#intake">Next sheet: Intake</a></p>
+    </section>
+
+    <section class="page" id="intake" data-title="Intake" data-group="The workbook">
+      <p class="where">The workbook, sheet 2 of 7</p>
+      <h1>How many new tickets arrive on a working day?</h1>
+      <p class="lede">The forecast needs one number for new tickets, and this sheet shows the 20 daily counts behind it. Each count is the number of tickets raised that working day, after the checks on the Row counts sheet.</p>
+      <figure class="sheet">
+        <figcaption id="cap-intake">Worksheet excerpt: Intake, cells A3 to H11</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-intake"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th><th scope="col">E</th><th scope="col">F</th><th scope="col">G</th><th scope="col">H</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3</th><td class="h">Week</td><td class="h num">Mon</td><td class="h num">Tue</td><td class="h num">Wed</td><td class="h num">Thu</td><td class="h num">Fri</td><td class="h num">Week total</td><td class="h num">Per day</td></tr>
+            <tr><th scope="row">4</th><td>Week 1 (oldest)</td><td class="num">58</td><td class="num">47</td><td class="num">44</td><td class="num">41</td><td class="num">36</td><td class="num">226<code class="fx">=SUM(B4:F4)</code></td><td class="num">45.2<code class="fx">=AVERAGE(B4:F4)</code></td></tr>
+            <tr><th scope="row">5</th><td>Week 2</td><td class="num">61</td><td class="num">49</td><td class="num">43</td><td class="num">45</td><td class="num">34</td><td class="num">232</td><td class="num">46.4</td></tr>
+            <tr><th scope="row">6</th><td>Week 3</td><td class="num">55</td><td class="num">46</td><td class="num">48</td><td class="num">40</td><td class="num">38</td><td class="num">227</td><td class="num">45.4</td></tr>
+            <tr><th scope="row">7</th><td>Week 4 (latest)</td><td class="num">63</td><td class="num">50</td><td class="num">42</td><td class="num">44</td><td class="num">36</td><td class="num">235</td><td class="num">47.0</td></tr>
+            <tr><th scope="row">8</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">9</th><td>Total new tickets</td><td class="num">920<code class="fx">=SUM(B4:F7)</code></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">10</th><td>Working days counted</td><td class="num">20<code class="fx">=COUNT(B4:F7)</code></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">11</th><td>Average per working day</td><td class="num key">46.0<code class="fx">=B9/B10</code></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. Row 4 shows the formulas for columns G and H, and rows 5 to 7 hold the same ones for their own row. Cells with no formula were pasted in from the export. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B4:F7</th><td>The 20 daily counts, oldest week first. Mondays are the high days (55 to 63) because tickets raised at the weekend are counted on the Monday.</td></tr>
+          <tr><th scope="row">G4:H7</th><td>Week totals run from 226 to 235, which is 45.2 to 47.0 a day. No week stands apart from the others.</td></tr>
+          <tr><th scope="row">B9, B10</th><td>920 tickets over 20 working days. <code>COUNT</code> counts only the cells that hold a number, so a day with no figure would shrink the 20. It would not be treated as a day with zero tickets.</td></tr>
+          <tr><th scope="row">B11</th><td>46.0 new tickets per working day. This is the cell the Forecast sheet reads.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>Read across a row to see one week, then go down to row 11 for the average. The weeks are steady but the days are not: Mondays average about 59 and Fridays 36. The forecast is sound over whole weeks, and the backlog will not fall by the same amount every day.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Explain to a colleague why Monday is always the highest day, and why the forecast can still use one average.</p></div>
+      </div>
+      <p class="onward"><a href="#capacity">Next sheet: Capacity</a></p>
+    </section>
+
+    <section class="page" id="capacity" data-title="Capacity" data-group="The workbook">
+      <p class="where">The workbook, sheet 3 of 7</p>
+      <h1>How many tickets does one agent close in a day?</h1>
+      <p class="lede">This sheet turns the last 20 working days of closed tickets into a rate per agent. The forecast multiplies that rate by the number of agents.</p>
+      <figure class="sheet">
+        <figcaption id="cap-capacity">Worksheet excerpt: Capacity, cells A3 to D11</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-capacity"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3</th><td class="h lbl">Agent</td><td class="h num">Days worked</td><td class="h num">Tickets closed</td><td class="h num">Closed per day</td></tr>
+            <tr><th scope="row">4</th><td>Agent 1</td><td class="num">20</td><td class="num">262</td><td class="num">13.1<code class="fx">=C4/B4</code></td></tr>
+            <tr><th scope="row">5</th><td>Agent 2</td><td class="num">20</td><td class="num">238</td><td class="num">11.9</td></tr>
+            <tr><th scope="row">6</th><td>Agent 3</td><td class="num">19</td><td class="num">239</td><td class="num">12.6</td></tr>
+            <tr><th scope="row">7</th><td>Agent 4</td><td class="num">20</td><td class="num">222</td><td class="num">11.1</td></tr>
+            <tr><th scope="row">8</th><td>Agent 5</td><td class="num">17</td><td class="num">191</td><td class="num">11.2</td></tr>
+            <tr><th scope="row">9</th><td class="h">Total</td><td class="num">96<code class="fx">=SUM(B4:B8)</code></td><td class="num">1,152<code class="fx">=SUM(C4:C8)</code></td><td></td></tr>
+            <tr><th scope="row">10</th><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">11</th><td>Closed per agent per working day</td><td class="num key">12.0<code class="fx">=C9/B9</code></td><td></td><td></td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. Row 4 shows the formula for column D, and rows 5 to 8 hold the same one for their own row. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B4:B8</th><td>The days each agent worked in the same 20 working days. Together they worked 96 of a possible 100.</td></tr>
+          <tr><th scope="row">C9</th><td>1,152 tickets closed by the five agents together.</td></tr>
+          <tr><th scope="row">D4:D8</th><td>Each agent's own rate, from 11.1 to 13.1 a day. These cells are there for context. The forecast does not use them.</td></tr>
+          <tr><th scope="row">B11</th><td>12.0 tickets per agent per working day: 1,152 divided by 96. This is the cell the Forecast sheet reads.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>B11 is a rate per day worked, so an agent who was away for three days counts as 17 days, not 20. The forecast then multiplies 12.0 by the number of agents as if nobody is ever away. With the same attendance as these 20 days (96 days in 100), six agents would close about 69 a day, not 72, and the backlog would clear in 18.2 working days. That is still 2.8 days before the freeze.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Say what the 12.0 measures, and name one reason a new agent might not reach it in the first week.</p></div>
+      </div>
+      <p class="onward"><a href="#forecast">Next sheet: Forecast</a></p>
+    </section>
+
+    <section class="page" id="forecast" data-title="Forecast" data-group="The workbook">
+      <p class="where">The workbook, sheet 4 of 7</p>
+      <h1>How long until the backlog reaches zero?</h1>
+      <p class="lede">This is the sheet that does the sum. It takes one number from each of three other sheets and two numbers that someone types in, then divides.</p>
+      <figure class="sheet">
+        <figcaption id="cap-forecast">Worksheet excerpt: Forecast, cells A3 to C12</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-forecast"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3</th><td class="lbl">Open backlog today</td><td class="num">420<code class="fx">='Row counts'!B17</code></td><td></td></tr>
+            <tr><th scope="row">4</th><td>New tickets per working day</td><td class="num">46.0<code class="fx">=Intake!B11</code></td><td></td></tr>
+            <tr><th scope="row">5</th><td>Closed per agent per working day</td><td class="num">12.0<code class="fx">=Capacity!B11</code></td><td></td></tr>
+            <tr><th scope="row">6</th><td>Agents</td><td class="num">6<span class="tag">you can change this</span></td><td></td></tr>
+            <tr><th scope="row">7</th><td>Working days until the freeze</td><td class="num">21<span class="tag">you can change this</span></td><td></td></tr>
+            <tr><th scope="row">8</th><td></td><td></td><td class="h">Your working</td></tr>
+            <tr><th scope="row">9</th><td>Closed per working day</td><td class="num">72<code class="fx">=B6*B5</code></td><td class="gap">Blank, for step 3</td></tr>
+            <tr><th scope="row">10</th><td>Net cleared per working day</td><td class="num">26<code class="fx">=B9-B4</code></td><td class="gap">Blank, for step 4</td></tr>
+            <tr><th scope="row">11</th><td>Working days to clear</td><td class="num key">16.2<code class="fx"><span>=IF(B10&lt;=0,</span><wbr><span>"Backlog does not clear",</span><wbr><span>B3/B10)</span></code></td><td class="gap">Blank, for step 5</td></tr>
+            <tr><th scope="row">12</th><td>Days to spare before the freeze</td><td class="num">4.8<code class="fx"><span>=IF(B10&lt;=0,"",</span><wbr><span>B7-B11)</span></code></td><td></td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. B6 and B7 have no formula: someone typed them, and you can change them. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B3:B5</th><td>Three numbers brought in from other sheets: 420 from Row counts, 46.0 from Intake and 12.0 from Capacity. Do not type over them.</td></tr>
+          <tr><th scope="row">B6, B7</th><td>The two numbers you can change: the agents, and the working days until the freeze.</td></tr>
+          <tr><th scope="row">B9, B10</th><td>Six agents close 72 a day. Take away the 46 that arrive and 26 a day come off the backlog.</td></tr>
+          <tr><th scope="row">B11</th><td>420 divided by 26 is 16.2 working days. If B10 is zero or negative, this cell shows the words "Backlog does not clear" and no number.</td></tr>
+          <tr><th scope="row">B12</th><td>21 minus 16.2 leaves 4.8 working days to spare.</td></tr>
+          <tr><th scope="row">C9:C11</th><td>Blank, and set to show the same number of decimal places as column B. The three formulas from <a href="#try-it">the Try it steps</a> go here.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>Read down column B. Rows 3 to 7 go in and rows 9 to 12 come out. B11 is the only division on the sheet: the backlog, divided by the net number of tickets cleared each day. The result counts working days from today, not a calendar date. 16.2 means the backlog reaches zero during the 17th working day.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Work through B9, B10 and B11 for seven agents, saying each number aloud before you check it.</p></div>
+      </div>
+      <p class="onward"><a href="#what-if">Next sheet: What if</a></p>
+    </section>
+
+    <section class="page" id="what-if" data-title="What if" data-group="The workbook">
+      <p class="where">The workbook, sheet 5 of 7</p>
+      <h1>How much can intake rise before the answer changes?</h1>
+      <p class="lede">The 46 a day is an average of the past, and the next 21 working days may differ. This sheet repeats the forecast with intake 10% lower, 10% higher and 20% higher, then finds the level at which the freeze is missed.</p>
+      <figure class="sheet">
+        <figcaption id="cap-what-if">Worksheet excerpt: What if, cells A3 to E14</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-what-if"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th><th scope="col">E</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3</th><td class="lbl">Agents tested</td><td class="num">6<code class="fx">=Forecast!B6</code></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">4</th><td>Closed per working day</td><td class="num">72<code class="fx">=Forecast!B9</code></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">5</th><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">6</th><td class="h">Change in intake</td><td class="num">-10%</td><td class="num">0%</td><td class="num">10%</td><td class="num">20%</td></tr>
+            <tr><th scope="row">7</th><td>New tickets per working day</td><td class="num">41.4</td><td class="num">46.0</td><td class="num">50.6</td><td class="num">55.2<code class="fx">=Forecast!$B$4*(1+E6)</code></td></tr>
+            <tr><th scope="row">8</th><td>Net cleared per working day</td><td class="num">30.6</td><td class="num">26.0</td><td class="num">21.4</td><td class="num">16.8<code class="fx">=$B$4-E7</code></td></tr>
+            <tr><th scope="row">9</th><td>Working days to clear</td><td class="num">13.7</td><td class="num">16.2</td><td class="num">19.6</td><td class="num">25.0<code class="fx"><span>=IF(E8&lt;=0,</span><wbr><span>"Does not clear",</span><wbr><span>Forecast!$B$3/E8)</span></code></td></tr>
+            <tr><th scope="row">10</th><td>Days to spare (minus means late)</td><td class="num">7.3</td><td class="num">4.8</td><td class="num">1.4</td><td class="num">-4.0<code class="fx"><span>=IF(E8&lt;=0,"",</span><wbr><span>Forecast!$B$7-E9)</span></code></td></tr>
+            <tr><th scope="row">11</th><td></td><td></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">12</th><td>Net needed per day to clear by the freeze</td><td class="num">20.0<code class="fx"><span>=Forecast!B3/</span><wbr><span>Forecast!B7</span></code></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">13</th><td>Highest intake that still clears in time</td><td class="num key">52.0<code class="fx">=B4-B12</code></td><td></td><td></td><td></td></tr>
+            <tr><th scope="row">14</th><td>Room above the measured intake</td><td class="num">13.0%<code class="fx">=B13/Forecast!B4-1</code></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. Column E shows the formulas for rows 7 to 10, and columns B to D hold the same ones for their own column. Row 6 was typed in. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B6:E6</th><td>The four cases, typed in as a change to intake. Column C (0%) repeats the Forecast sheet.</td></tr>
+          <tr><th scope="row">E7:E9</th><td>With 20% more intake, 55.2 tickets arrive a day. Six agents then take 16.8 a day off the backlog and need 25.0 working days.</td></tr>
+          <tr><th scope="row">E10</th><td>-4.0 means 4 working days after the freeze. Column D (10% more) still has 1.4 days to spare.</td></tr>
+          <tr><th scope="row">B12</th><td>The backlog has to fall by 20.0 a day to reach zero on day 21. That is 420 divided by 21.</td></tr>
+          <tr><th scope="row">B13, B14</th><td>Six agents close 72 a day, so intake can go as high as 52.0 a day before they miss the freeze. That is 13.0% above the measured 46.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>Read along row 10 and find where it drops below zero: between 10% more intake (1.4 days to spare) and 20% more (4.0 days late). Rows 12 to 14 pin down the exact point, which is 52 tickets a day. The whole sheet follows Forecast B6, so with 7 typed there B13 reads 64.0.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Say what would have to happen to intake for six agents to miss the freeze, and how far that is from what was measured.</p></div>
+      </div>
+      <p class="onward"><a href="#row-counts">Next sheet: Row counts</a></p>
+    </section>
+
+    <section class="page" id="row-counts" data-title="Row counts" data-group="The workbook">
+      <p class="where">The workbook, sheet 6 of 7</p>
+      <h1>Do the counts add up?</h1>
+      <p class="lede">Before a row counts as a new ticket it has to pass the checks listed here. The sheet records how many rows the export held, how many were left out and why, and whether the three inputs to the forecast agree with each other.</p>
+      <figure class="sheet">
+        <figcaption id="cap-row-counts">Worksheet excerpt: Row counts, cells A3 to B18</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-row-counts"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3</th><td class="h lbl">Intake export</td><td class="h num">Rows</td></tr>
+            <tr><th scope="row">4</th><td>Rows in the export</td><td class="num">968</td></tr>
+            <tr><th scope="row">5</th><td>Repeated copies removed</td><td class="num">14</td></tr>
+            <tr><th scope="row">6</th><td>Left out: automated messages with no request</td><td class="num">17</td></tr>
+            <tr><th scope="row">7</th><td>Left out: test tickets raised by the team</td><td class="num">9</td></tr>
+            <tr><th scope="row">8</th><td>Left out: raised before the 20-day period</td><td class="num">8</td></tr>
+            <tr><th scope="row">9</th><td>Rows used</td><td class="num key">920<code class="fx">=B4-SUM(B5:B8)</code></td></tr>
+            <tr><th scope="row">10</th><td>Same as the Intake total?</td><td class="num">TRUE<code class="fx">=B9=Intake!B9</code></td></tr>
+            <tr><th scope="row">11</th><td></td><td></td></tr>
+            <tr><th scope="row">12</th><td class="h">Backlog check</td><td class="h num">Tickets</td></tr>
+            <tr><th scope="row">13</th><td>Open 20 working days ago</td><td class="num">655</td></tr>
+            <tr><th scope="row">14</th><td>Plus new tickets</td><td class="num">920<code class="fx">=B9</code></td></tr>
+            <tr><th scope="row">15</th><td>Minus tickets closed</td><td class="num">1,152<code class="fx">=Capacity!C9</code></td></tr>
+            <tr><th scope="row">16</th><td>Expected open today</td><td class="num">423<code class="fx">=B13+B14-B15</code></td></tr>
+            <tr><th scope="row">17</th><td>Counted open today</td><td class="num">420</td></tr>
+            <tr><th scope="row">18</th><td>Gap: counted minus expected</td><td class="num">-3<code class="fx">=B17-B16</code></td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. Cells with no formula are counts someone entered when the export was checked. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B4, B5</th><td>The export of new tickets holds 968 rows. 14 were exact copies of another row and were removed.</td></tr>
+          <tr><th scope="row">B6:B8</th><td>34 rows were left out, each for a stated reason: 17 automated messages that asked for nothing, 9 test tickets and 8 raised before the 20 days began.</td></tr>
+          <tr><th scope="row">B9, B10</th><td>968 less 14 less 34 leaves 920 rows used. B10 confirms that the Intake sheet adds up to the same 920.</td></tr>
+          <tr><th scope="row">B13:B16</th><td>655 tickets were open 20 working days ago. Add 920 new, take away 1,152 closed, and 423 should be open today.</td></tr>
+          <tr><th scope="row">B17, B18</th><td>The count today is 420, which is 3 fewer than expected. The forecast uses the 420. The gap is shown on the sheet, not hidden.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>Read down from 968 to 920 and check that no row disappears without a reason beside it. Rows that are left out stay in the export with that reason, so someone can disagree with the choice. Then read the backlog check. The three inputs to the forecast agree to within 3 tickets, which is under 1% of the backlog. The workbook does not explain those 3, and says so. A much larger gap would be a reason to stop and find the cause before using the forecast.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Starting from the 968 rows in the export, explain how the workbook gets to 920.</p></div>
+      </div>
+      <p class="onward"><a href="#ground-rules">Next sheet: Ground rules</a></p>
+    </section>
+
+    <section class="page" id="ground-rules" data-title="Ground rules" data-group="The workbook">
+      <p class="where">The workbook, sheet 7 of 7</p>
+      <h1>What does the forecast take for granted?</h1>
+      <p class="lede">Every figure so far rests on a few choices about what counts. This sheet lists them, and shows what the workbook does when the sum stops making sense.</p>
+      <figure class="sheet">
+        <figcaption id="cap-ground-rules">Worksheet excerpt: Ground rules, cells A3 to C13</figcaption>
+        <div class="tablewrap" tabindex="0" role="region" aria-labelledby="cap-ground-rules"><table class="xl">
+          <thead><tr><th></th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">3</th><td class="h lbl">Assumption</td><td class="h">Setting</td><td></td></tr>
+            <tr><th scope="row">4</th><td>Cleared means</td><td>No open tickets</td><td></td></tr>
+            <tr><th scope="row">5</th><td>A working day is</td><td>Monday to Friday, public holidays left out</td><td></td></tr>
+            <tr><th scope="row">6</th><td>Weekend tickets are counted on</td><td>The following Monday</td><td></td></tr>
+            <tr><th scope="row">7</th><td>Intake stays at</td><td>The 20-day average</td><td></td></tr>
+            <tr><th scope="row">8</th><td>A new agent closes</td><td>The team average from day 1</td><td></td></tr>
+            <tr><th scope="row">9</th><td></td><td></td><td></td></tr>
+            <tr><th scope="row">10</th><td class="h num">Test: agents</td><td class="h num">Net cleared per day</td><td class="h">The workbook shows</td></tr>
+            <tr><th scope="row">11</th><td class="num">5</td><td class="num">14</td><td class="num">30.0</td></tr>
+            <tr><th scope="row">12</th><td class="num">4</td><td class="num">2</td><td class="num">210.0</td></tr>
+            <tr><th scope="row">13</th><td class="num">3</td><td class="num">-10<code class="fx"><span>=A13*Forecast!$B$5</span><wbr><span>-Forecast!$B$4</span></code></td><td class="key">Backlog does not clear<code class="fx"><span>=IF(B13&lt;=0,</span><wbr><span>"Backlog does not clear",</span><wbr><span>Forecast!$B$3/B13)</span></code></td></tr>
+          </tbody>
+        </table></div>
+        <p class="sheet-key">A formula is shown under the value it produces. Row 13 shows the formulas for columns B and C, and rows 11 and 12 hold the same ones for their own row. Rows 4 to 8 are typed text. The heavy outline marks the cell to look at first.</p>
+      </figure>
+      <h2>Cells to look at</h2>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Cell</th><th scope="col">What to look for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B4</th><td>"Cleared" means no open tickets at all: everything open today, and everything that arrives in the meantime, has been closed.</td></tr>
+          <tr><th scope="row">B5, B6</th><td>A working day is Monday to Friday, with public holidays left out. Tickets raised at the weekend are counted on the Monday, which is why Mondays are the high days on the Intake sheet.</td></tr>
+          <tr><th scope="row">B8</th><td>A new agent is assumed to close 12 a day from the first day. This is the assumption most likely to be wrong. If the five current agents keep closing 12 each, the sixth has to close at least 6 a day for the backlog to clear by day 21.</td></tr>
+          <tr><th scope="row">C12</th><td>Four agents leave a net of 2 a day. The sum still works and gives 210.0 working days, but two more tickets a day would stop the backlog falling at all.</td></tr>
+          <tr><th scope="row">C13</th><td>Three agents close 36 a day while 46 arrive. The net is -10, and the workbook writes "Backlog does not clear" where a division would give -42.0 days.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="pair">
+        <div class="read"><h2>How to read it</h2>
+          <p>Rows 4 to 8 are choices, not measurements. Change one and the answer moves. Rows 11 to 13 run the test that sits in Forecast B11: when the net figure is zero or negative, dividing by it gives no usable number of days, so the workbook says so in words. Treat a small positive net with the same suspicion, because a small change in intake then moves the answer a long way.</p></div>
+        <div class="panel"><h2>Say it in your own words</h2>
+          <p>Name the assumption you would check first if the backlog was not falling as forecast, and say why.</p></div>
+      </div>
+      <div class="callout risk"><b>Risk</b><p>Do not rely on the forecast when any of these is true.</p>
+        <ul>
+          <li>The net figure is zero or negative. The workbook says so in words.</li>
+          <li>The net figure is small next to the daily swing in intake, which ran from 34 to 63 in these 20 days.</li>
+          <li>A public holiday falls before the freeze. Lower Forecast B7 by one for each holiday.</li>
+          <li>The team, or the kind of ticket coming in, has changed since the 20 days were counted.</li>
+        </ul>
+      </div>
+      <p class="onward"><a href="#keep-this">Next: the formulas on one screen</a></p>
+    </section>
+
+    <!-- Screen 9. The reference to keep. -->
+    <section class="page" id="keep-this" data-title="Keep this" data-group="Reference">
+      <p class="where">Reference</p>
+      <h1>The formulas and where they live</h1>
+      <p class="lede">The whole forecast is one division: the backlog, divided by what the team closes in a day less what arrives in a day. The values are those in the workbook as saved, with 6 agents.</p>
+      <div class="tablewrap"><table class="cells">
+        <thead><tr><th scope="col">Sheet and cell</th><th scope="col">What it holds</th><th scope="col">Formula</th><th scope="col" class="num">Value</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Intake B9</th><td>Total new tickets</td><td><code>=SUM(B4:F7)</code></td><td class="num">920</td></tr>
+          <tr><th scope="row">Intake B10</th><td>Working days counted</td><td><code>=COUNT(B4:F7)</code></td><td class="num">20</td></tr>
+          <tr><th scope="row">Intake B11</th><td>New tickets per working day</td><td><code>=B9/B10</code></td><td class="num">46.0</td></tr>
+          <tr><th scope="row">Capacity B11</th><td>Closed per agent per working day</td><td><code>=C9/B9</code></td><td class="num">12.0</td></tr>
+          <tr><th scope="row">Forecast B3</th><td>Open backlog today</td><td><code>='Row counts'!B17</code></td><td class="num">420</td></tr>
+          <tr><th scope="row">Forecast B9</th><td>Closed per working day</td><td><code>=B6*B5</code></td><td class="num">72</td></tr>
+          <tr><th scope="row">Forecast B10</th><td>Net cleared per working day</td><td><code>=B9-B4</code></td><td class="num">26</td></tr>
+          <tr><th scope="row">Forecast B11</th><td>Working days to clear</td><td><code>=IF(B10&lt;=0,"Backlog does not clear",B3/B10)</code></td><td class="num">16.2</td></tr>
+          <tr><th scope="row">Forecast B12</th><td>Days to spare before the freeze</td><td><code>=IF(B10&lt;=0,"",B7-B11)</code></td><td class="num">4.8</td></tr>
+          <tr><th scope="row">What if B12</th><td>Net needed per day to clear by the freeze</td><td><code>=Forecast!B3/Forecast!B7</code></td><td class="num">20.0</td></tr>
+          <tr><th scope="row">What if B13</th><td>Highest intake that still clears in time</td><td><code>=B4-B12</code></td><td class="num">52.0</td></tr>
+          <tr><th scope="row">Row counts B9</th><td>Rows used from the export</td><td><code>=B4-SUM(B5:B8)</code></td><td class="num">920</td></tr>
+          <tr><th scope="row">Row counts B18</th><td>Gap between the counted and the expected backlog</td><td><code>=B17-B16</code></td><td class="num">-3</td></tr>
+        </tbody>
+      </table></div>
+      <h2>Do this next, on your own</h2>
+      <p>Change <b>Forecast B7</b> from 21 to 16, as if the freeze had moved a week earlier. Say which staffing levels still clear in time before you look.</p>
+      <details class="reveal"><summary>Show the answer</summary>
+        <p>Only seven agents, at 11.1 working days. Six need 16.2, which is 0.2 of a day more than 16. Five need 30.0.</p>
+      </details>
+    </section>
+
+    <nav class="pager" aria-label="Previous and next section">
+      <a id="prev" href="#">&larr; Previous</a>
+      <span id="count"></span>
+      <a id="next" href="#">Next &rarr;</a>
+    </nav>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+// ---- Scenario. Every figure is invented. The preview on the first screen reads only this object. ----
+// The worksheet excerpts in the HTML are typed by hand from the same numbers, so check them against it.
+// Expected results, so a reviewer can re-add them:
+//   net cleared per day = agents x 12 - 46.  Working days to clear = 420 / net.  The freeze is day 21.
+//   5 agents: close 60, net 14, 420 / 14 = 30.0 days (9.0 days after the freeze)
+//   6 agents: close 72, net 26, 420 / 26 = 16.2 days (16.154; 4.8 days before the freeze)
+//   7 agents: close 84, net 38, 420 / 38 = 11.1 days (11.053; 9.9 days before the freeze)
+//   Intake sheet: the 20 daily counts add to 920, and 920 / 20 = 46.0
+//   Capacity sheet: 1,152 tickets closed in 96 days worked, and 1,152 / 96 = 12.0
+//   What if sheet, 6 agents: intake 41.4, 46.0, 50.6, 55.2 gives 13.7, 16.2, 19.6, 25.0 days
+//   Margin: 420 / 21 = 20 a day needed. 72 - 20 = 52 a day, which is 13.0% above 46
+//   Row counts sheet: 968 - 14 - 17 - 9 - 8 = 920.  655 + 920 - 1,152 = 423 expected, 420 counted, gap -3
+const scenario = {
+  backlog: 420,        // open tickets today
+  intakePerDay: 46,    // new tickets per working day, average of the last 20 working days
+  closedPerAgent: 12,  // tickets one agent closes per working day
+  freezeDay: 21,       // working days from today until the release freeze
+  axisMaxDays: 32      // right-hand end of the preview bar
+};
+
+// ---- This guide's own script: the staffing preview, and arrow keys inside a wide excerpt. ----
+(function () {
+  const byId = id => document.getElementById(id);
+
+  function forecast(agents) {
+    const closed = agents * scenario.closedPerAgent;
+    const net = closed - scenario.intakePerDay;
+    // A net of zero or less means the backlog never clears, so there is no number of days to report.
+    return { closed, net, days: net > 0 ? scenario.backlog / net : null };
+  }
+
+  const percent = days => (Math.min(days, scenario.axisMaxDays) / scenario.axisMaxDays * 100) + "%";
+
+  function update() {
+    const picked = document.querySelector('input[name="agents"]:checked');
+    if (!picked) return;
+    const agents = Number(picked.value);
+    const { closed, net, days } = forecast(agents);
+    const fill = byId("bar-fill");
+    const start = agents + " agents close " + closed + " tickets a day. " + scenario.intakePerDay + " arrive, so the backlog ";
+
+    if (days === null) {
+      byId("out-days").textContent = "The backlog does not clear";
+      byId("out-sum").textContent = start + (net < 0 ? "grows by " + (-net) + " a day." : "stays the same size.");
+      byId("out-verdict").textContent = "There is no day to compare with the freeze on day " + scenario.freezeDay + ".";
+      fill.style.width = "0%";
+      fill.textContent = "";
+      byId("daybar").setAttribute("aria-label", "Bar chart. The backlog does not clear. A dashed line marks the freeze on day " + scenario.freezeDay + ".");
+      return;
+    }
+
+    const shown = days.toFixed(1);
+    const gap = scenario.freezeDay - days;
+    byId("out-days").textContent = shown + " working days to clear";
+    byId("out-sum").textContent = start + "falls by " + net + " a day.";
+    const verdict = byId("out-verdict");
+    if (Math.abs(gap) < 0.05) {
+      verdict.textContent = "That is the day of the freeze, day " + scenario.freezeDay + ".";
+    } else {
+      const side = document.createElement("b");
+      side.textContent = gap > 0 ? "before" : "after";
+      verdict.replaceChildren("That is " + Math.abs(gap).toFixed(1) + " working days ", side, " the freeze on day " + scenario.freezeDay + ".");
+    }
+    fill.style.width = percent(days);
+    fill.textContent = shown + " days";
+    byId("daybar").setAttribute("aria-label", "Bar chart. The backlog clears on working day " + shown + ". A dashed line marks the freeze on day " + scenario.freezeDay + ".");
+  }
+
+  if (byId("daybar")) {
+    // Place the freeze marker, its label and the axis numbers from the scenario object.
+    byId("bar-marker").style.left = percent(scenario.freezeDay);
+    byId("bar-label").style.left = percent(scenario.freezeDay);
+    byId("bar-label").textContent = "Freeze: day " + scenario.freezeDay;
+    const ticks = [];
+    for (let day = 0; day <= scenario.axisMaxDays; day += 10) {
+      const tick = document.createElement("span");
+      tick.style.left = percent(day);
+      tick.textContent = day;
+      ticks.push(tick);
+    }
+    byId("bar-axis").replaceChildren(...ticks);
+    for (const option of document.querySelectorAll('input[name="agents"]')) option.addEventListener("change", update);
+    update();
+  }
+
+  // A wide excerpt scrolls sideways inside its own frame. While one has focus, the arrow keys
+  // scroll it, so the key press is stopped here before the page's handler changes screen.
+  document.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const frame = event.target instanceof Element ? event.target.closest(".sheet .tablewrap") : null;
+    if (frame && frame.scrollWidth > frame.clientWidth) event.stopPropagation();
+  }, true);
+})();
+
+// ---- The shell's script, unchanged. ----
+(function () {
+  const root = document.documentElement;
+  const pages = Array.from(document.querySelectorAll("section.page"));
+  const nav = document.getElementById("nav");
+  const picker = document.getElementById("picker");
+  const main = document.getElementById("content");
+  const baseTitle = document.title;
+  if (!pages.length) return;
+
+  // Build the rail menu and the phone picker from the sections themselves.
+  let lastGroup = null, optgroup = null;
+  for (const page of pages) {
+    const group = page.dataset.group || "";
+    if (group !== lastGroup) {
+      if (group) {
+        const heading = document.createElement("p");
+        heading.className = "group";
+        heading.textContent = group;
+        nav.append(heading);
+        optgroup = document.createElement("optgroup");
+        optgroup.label = group;
+        picker.append(optgroup);
+      } else { optgroup = null; }
+      lastGroup = group;
+    }
+    const link = document.createElement("a");
+    link.href = "#" + page.id;
+    link.textContent = page.dataset.title || page.id;
+    nav.append(link);
+    (optgroup || picker).append(new Option(page.dataset.title || page.id, page.id));
+  }
+
+  function currentIndex() {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const page = target ? target.closest("section.page") : null;
+    return { index: Math.max(0, pages.indexOf(page)), target: target && target !== page ? target : null };
+  }
+
+  function show(moveFocus) {
+    const { index, target } = currentIndex();
+    pages.forEach((page, i) => { page.hidden = i !== index; });
+    const page = pages[index];
+    for (const link of nav.querySelectorAll("a")) {
+      if (link.hash === "#" + page.id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    picker.value = page.id;
+    document.title = (page.dataset.title || page.id) + " · " + baseTitle;
+    document.getElementById("count").textContent = (index + 1) + " of " + pages.length;
+    document.getElementById("meter-fill").style.width = ((index + 1) / pages.length * 100) + "%";
+    const prev = document.getElementById("prev"), next = document.getElementById("next");
+    prev.hidden = index === 0;
+    next.hidden = index === pages.length - 1;
+    if (index > 0) prev.href = "#" + pages[index - 1].id;
+    if (index < pages.length - 1) next.href = "#" + pages[index + 1].id;
+    if (target) target.scrollIntoView();
+    else { window.scrollTo(0, 0); if (moveFocus) main.focus({ preventScroll: true }); }
+  }
+
+  function step(delta) {
+    const next = pages[currentIndex().index + delta];
+    if (next) location.hash = next.id;
+  }
+
+  window.addEventListener("hashchange", () => show(true));
+  picker.addEventListener("change", () => { location.hash = picker.value; });
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest("input, select, textarea, summary, [contenteditable]")) return;
+    if (event.key === "ArrowRight") step(1);
+    else if (event.key === "ArrowLeft") step(-1);
+    else if (event.key === "Escape" && root.dataset.mode === "present") togglePresent();
+  });
+
+  // Present mode: hides the menu and enlarges the type. Arrow keys still move between sections.
+  const presentButton = document.getElementById("btn-present");
+  function togglePresent() {
+    const on = root.dataset.mode !== "present";
+    if (on) root.dataset.mode = "present"; else delete root.dataset.mode;
+    presentButton.setAttribute("aria-pressed", String(on));
+  }
+  presentButton.addEventListener("click", togglePresent);
+
+  // Theme: follows the device until the reader picks one. The choice is kept in this browser only.
+  const themeButton = document.getElementById("btn-theme");
+  const themes = ["auto", "light", "dark"];
+  function applyTheme(name) {
+    if (name === "auto") delete root.dataset.theme; else root.dataset.theme = name;
+    themeButton.textContent = "Theme: " + name;
+  }
+  // An author can force a theme by writing data-theme="light" or "dark" on the <html> tag.
+  let saved = root.dataset.theme || "auto";
+  try { saved = localStorage.getItem("page-theme") || saved; } catch (error) { /* storage can be blocked */ }
+  applyTheme(themes.includes(saved) ? saved : "auto");
+  themeButton.addEventListener("click", () => {
+    const name = themes[(themes.indexOf(root.dataset.theme || "auto") + 1) % themes.length];
+    applyTheme(name);
+    try { localStorage.setItem("page-theme", name); } catch (error) { /* keep working without it */ }
+  });
+
+  // Copy buttons: copy the text of the block they sit on.
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-copy]");
+    if (!button) return;
+    const text = button.closest(".cmd").querySelector("pre").textContent;
+    const done = () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy"; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+  });
+
+  show(false);
+})();
+</script>
+</body>
+</html>

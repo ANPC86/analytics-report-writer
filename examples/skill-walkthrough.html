@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using a skill</title>
+<!-- Built from assets/page-shell.html in the analytics-report-writer skill. One file, no external requests. -->
+<style>
+/* Tokens. Every colour on the page is one of these, with a light and a dark value. */
+:root {
+  color-scheme: light;
+  --bg: #E7E2D6; --surface: #F3EFE6; --ink: #1F1E1C; --ink-2: #4A4741;
+  --rule: #B7B0A1; --edge: #6B665D; --wash: #D9D3C4; --code-bg: #DCD6C8;
+  --accent: #16555A; --accent-ink: #FFFFFF; --warn: #8A4A14;
+  /* Chart series: each pairs a colour with its own line pattern and marker shape. */
+  --s1: #1F1E1C; --s2: #16555A; --s3: #9A4F12; --hist: #7A756B;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+/* The dark palette is for screens. Print always uses the light one. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+  }
+}
+
+* { box-sizing: border-box; }
+html { font-size: 17.5px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--sans); }
+h1, h2, h3, p, figure, ul, ol, dl, dd { margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; font-weight: 650; text-wrap: balance; }
+h2 { font-size: 1.4rem; line-height: 1.2; font-weight: 650; }
+h3 { font-size: 1.08rem; line-height: 1.3; font-weight: 650; }
+a { color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
+p code, li code, td code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+
+.skip { position: fixed; top: -120px; left: 1rem; z-index: 20; background: var(--surface); color: var(--ink); padding: 0.7rem 1rem; border: 2px solid var(--ink); }
+.skip:focus { top: 1rem; }
+
+/* Masthead: title, data label, the two switches, and a position bar. */
+.mast { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 2px solid var(--ink); }
+.mast-in { max-width: 1320px; margin: auto; padding: 10px clamp(1rem, 3vw, 2.5rem); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.brand { font-weight: 700; margin-right: auto; }
+.badge { font-size: 0.86rem; font-weight: 650; padding: 2px 9px; border: 2px dashed var(--edge); border-radius: 5px; white-space: nowrap; }
+.tools { display: flex; gap: 8px; }
+.tools button { font: 650 0.9rem/1 var(--sans); min-height: 40px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.tools button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.meter { height: 6px; background: var(--wash); }
+.meter span { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* Layout: a menu rail beside one reading column. */
+.layout { max-width: 1320px; margin: auto; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+.rail { padding: 2rem 1.2rem 2rem clamp(1rem, 3vw, 2.5rem); border-right: 1px solid var(--rule); }
+.rail nav { position: sticky; top: 84px; display: grid; gap: 2px; }
+.rail .group { margin: 1.1rem 0 0.3rem; font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.rail .group:first-child { margin-top: 0; }
+.rail a { display: block; padding: 0.4rem 0.7rem; border-left: 4px solid transparent; color: var(--ink); text-decoration: none; border-radius: 0 5px 5px 0; }
+.rail a:hover { background: var(--wash); }
+.rail a[aria-current="page"] { background: var(--wash); border-left-color: var(--accent); font-weight: 700; }
+.mobile-nav { display: none; }
+main { min-width: 0; padding: clamp(1.4rem, 3vw, 2.8rem) clamp(1rem, 4vw, 3.5rem) 3rem; }
+main:focus { outline: none; }
+.page { display: grid; gap: 1.3rem; align-content: start; }
+.page > * { min-width: 0; }
+/* A link to a screen always lands at the top of the window. A link to an id inside one clears the sticky top bar. */
+.page { scroll-margin-top: 100vh; }
+.page [id] { scroll-margin-top: 7rem; }
+.where { font-size: 0.92rem; font-weight: 650; color: var(--ink-2); }
+.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 62ch; }
+.page p, .page li { max-width: 70ch; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.pager a { font-weight: 650; padding: 0.55rem 0.2rem; min-height: 44px; display: inline-flex; align-items: center; }
+.pager span { font-size: 0.92rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Components. */
+.panel { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 1.1rem 1.2rem; display: grid; gap: 0.7rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kpi { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.9rem 1rem; }
+.kpi .label { font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+.kpi .value { font-size: 2rem; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .base { font-size: 0.9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Callouts: the word names the kind and each kind has its own border shape. */
+.callout { border: 2px solid var(--edge); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.3rem; background: var(--surface); }
+.callout > b:first-child { font-size: 0.9rem; }
+.callout.check { border-style: double; border-width: 5px; }
+.callout.risk { border-style: dashed; border-color: var(--warn); }
+.callout.risk > b:first-child { color: var(--warn); }
+.steps { list-style: none; padding: 0; counter-reset: step; display: grid; }
+.steps > li { counter-increment: step; position: relative; padding: 0.85rem 0 0.85rem 3rem; border-bottom: 1px solid var(--rule); display: grid; gap: 0.3rem; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.8rem; width: 2rem; height: 2rem; display: grid; place-content: center; border: 2px solid var(--ink); border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); }
+thead th { border-bottom: 2px solid var(--ink); font-size: 0.88rem; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmd { border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--code-bg); }
+.cmd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 6px 4px 12px; background: var(--surface); border-bottom: 2px solid var(--ink); font-size: 0.88rem; font-weight: 650; }
+.cmd-head button { font: 650 0.86rem/1 var(--sans); min-height: 34px; padding: 4px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.cmd pre { margin: 0; padding: 0.8rem 1rem; overflow-x: auto; line-height: 1.5; white-space: pre; }
+.cmd pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; } /* for prose, such as a request to paste into chat */
+details.reveal { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.7rem 1rem; }
+details.reveal summary { cursor: pointer; font-weight: 650; min-height: 30px; }
+details.reveal > *:not(summary) { margin-top: 0.6rem; }
+figure { display: grid; gap: 0.5rem; }
+figcaption { font-size: 0.92rem; color: var(--ink-2); max-width: 70ch; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+
+/* Present mode: no menu rail, larger type, for a shared screen or a projector. */
+:root[data-mode="present"] { font-size: 21px; }
+:root[data-mode="present"] .rail { display: none; }
+:root[data-mode="present"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+
+@media (max-width: 860px) {
+  .layout { display: block; }
+  .rail { display: none; }
+  .mobile-nav { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--rule); }
+  .mobile-nav label { font-weight: 650; }
+  .mobile-nav select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--edge); border-radius: 6px; padding: 0.3rem; }
+  #btn-present { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) { .meter span { transition: width 0.2s ease; } }
+@media print {
+  .mast, .rail, .mobile-nav, .pager, .skip, .cmd-head button { display: none !important; }
+  .layout { display: block; }
+  .page { display: grid !important; break-after: page; margin-bottom: 2rem; }
+  body { background: #fff; color: #000; }
+  /* A wide table cannot scroll on paper, so it is set smaller and allowed its full width. */
+  .tablewrap { overflow: visible; }
+  table { font-size: 0.72rem; }
+  th, td { padding: 0.35rem 0.4rem; }
+  .callout, .kpi, .panel p, tr, .steps > li { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}
+
+/* Additions for this page: concept cards, the lane diagram, the day timeline. */
+.cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.card { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 1rem 1.1rem; display: grid; gap: 0.5rem; align-content: start; }
+.card dl { display: grid; gap: 0.45rem; }
+.card dt { font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.card dd { margin: 0; }
+.split { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.split h2 { font-size: 1.15rem; }
+.split ul, .plain { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.tree { background: var(--code-bg); border: 2px solid var(--ink); border-radius: 8px; padding: 0.9rem 1.1rem; overflow-x: auto; line-height: 1.5; margin: 0; }
+.lanes svg { width: 100%; height: auto; max-width: 900px; display: block; }
+.lanes .lane-name { font-size: 16px; font-weight: 700; text-anchor: middle; }
+.lanes .sep { stroke: var(--rule); stroke-width: 2; stroke-dasharray: 3 6; }
+.lanes rect { stroke: var(--ink); stroke-width: 2.5; fill: var(--surface); }
+.lanes rect.agent { fill: var(--wash); }
+.lanes rect.files { stroke-dasharray: 8 5; }
+.lanes circle { fill: var(--ink); }
+.lanes .n { fill: var(--bg); font-size: 14px; font-weight: 700; text-anchor: middle; }
+.lanes .t { font-size: 15px; font-weight: 650; }
+.lanes .flow { stroke: var(--ink); stroke-width: 2.5; fill: none; }
+.lanes .head { fill: var(--ink); }
+.timeline { list-style: none; padding: 0; display: grid; }
+.timeline > li { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 0.3rem 1rem; padding: 0.9rem 0; border-bottom: 1px solid var(--rule); }
+.timeline time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.timeline .body { display: grid; gap: 0.35rem; }
+.who { display: inline-block; font-size: 0.84rem; font-weight: 650; line-height: 1.2; padding: 2px 8px; border: 2px solid var(--ink); border-radius: 5px; margin-right: 0.4rem; white-space: nowrap; }
+.who.agent { background: var(--ink); color: var(--bg); }
+.who.peer { border-style: dashed; }
+.quote { border-left: 4px solid var(--edge); padding-left: 0.9rem; color: var(--ink-2); }
+@media (max-width: 700px) {
+  .lanes svg { display: none; }
+  .timeline > li { grid-template-columns: 1fr; }
+}
+@media (min-width: 701px) { .lanes .phone-note { display: none; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+
+<header class="mast">
+  <div class="mast-in">
+    <span class="brand">Using a skill</span>
+    <span class="badge">Synthetic data</span>
+    <div class="tools">
+      <button type="button" id="btn-present" aria-pressed="false">Present</button>
+      <button type="button" id="btn-theme">Theme: auto</button>
+    </div>
+  </div>
+  <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+</header>
+
+<div class="layout">
+  <aside class="rail"><nav id="nav" aria-label="Sections"></nav></aside>
+  <div class="mobile-nav"><label for="picker">Section</label><select id="picker"></select></div>
+
+  <main id="content" tabindex="-1">
+
+    <section class="page" id="start" data-title="Start here" data-group="Start">
+      <p class="where">Start</p>
+      <h1>Using a skill: from a first request to a page you can share</h1>
+      <p class="lede">This walkthrough is for someone who uses an AI assistant in their code editor and has not used a skill before. By the end you can install one, ask it for a page, check the result and improve it.</p>
+      <div class="panel">
+        <h2>What is covered</h2>
+        <ul class="plain">
+          <li><a href="#idea">Why a skill exists</a> and what it removes from your day.</li>
+          <li><a href="#words">Seven new words</a>, each in one sentence.</li>
+          <li><a href="#fits">How the parts fit together</a>, as a diagram.</li>
+          <li><a href="#install">Setting it up</a> and <a href="#use">asking for your first page</a>.</li>
+          <li><a href="#day">A day in the life</a>: one analyst, one page, start to finish.</li>
+          <li><a href="#wrong">What to do when it goes wrong</a>, a <a href="#check">self-check</a> and a <a href="#keep">one-screen reference</a>.</li>
+        </ul>
+      </div>
+      <div class="callout"><b>Note</b><p>The example skill here is the analytics report writer that ships with this page. The person and the numbers in the day-in-the-life story are invented. Use the arrow keys or the menu to move between screens. Press Present for a shared screen.</p></div>
+    </section>
+
+    <section class="page" id="idea" data-title="Why a skill" data-group="Start">
+      <p class="where">Start</p>
+      <h1>A skill is your team's way of doing a task, written down once</h1>
+      <p class="lede">Without one, every chat starts from nothing and you repeat the same standards. With one, the assistant reads the standards itself when the task calls for them.</p>
+      <div class="split">
+        <div class="panel">
+          <h2>Without a skill</h2>
+          <ul>
+            <li>You retype the same rules in every chat: lead with the answer, label the axes, do not rely on colour.</li>
+            <li>Two people asking for the same report get two different layouts.</li>
+            <li>A lesson learned on Monday is gone on Tuesday.</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h2>With a skill</h2>
+          <ul>
+            <li>The rules live in a folder. The assistant loads them when your request matches.</li>
+            <li>Pages start from the same shell and the same order, so readers know where to look.</li>
+            <li>Accepted feedback is written into the skill, so the next page starts with it.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout check"><b>Check</b><p>A skill changes how the assistant works. It does not change what you are allowed to do. The same data rules, reviews and approvals apply.</p></div>
+    </section>
+
+    <section class="page" id="words" data-title="New words" data-group="The idea">
+      <p class="where">The idea</p>
+      <h1>Seven words you will meet</h1>
+      <p class="lede">Each card has the same four lines. The comparison is only a comparison.</p>
+      <div class="cards">
+        <div class="card"><h3>Agent</h3><dl>
+          <dt>What it is</dt><dd>The assistant when it is allowed to act: read files, write files and run commands in your project, then report back.</dd>
+          <dt>Like</dt><dd>A capable new colleague who does the task but waits for your approval.</dd>
+          <dt>Where you see it</dt><dd>The Chat view in your editor, with the mode set to Agent.</dd></dl></div>
+        <div class="card"><h3>Skill</h3><dl>
+          <dt>What it is</dt><dd>A folder of instructions and supporting files for one kind of task.</dd>
+          <dt>Like</dt><dd>The team's procedure binder for that task.</dd>
+          <dt>Where you see it</dt><dd>A folder under <code>.github/skills/</code> in a project, or in your user folder so every project has it.</dd></dl></div>
+        <div class="card"><h3>SKILL.md</h3><dl>
+          <dt>What it is</dt><dd>The one required file in a skill. It names the skill, says when to use it and gives the steps.</dd>
+          <dt>Like</dt><dd>The first page of the binder.</dd>
+          <dt>Where you see it</dt><dd>At the top of the skill's folder. You can open and read it like any text file.</dd></dl></div>
+        <div class="card"><h3>Description</h3><dl>
+          <dt>What it is</dt><dd>Two or three sentences at the top of SKILL.md saying what the skill does and when to use it. The assistant matches your request against it.</dd>
+          <dt>Like</dt><dd>The label on the binder's spine.</dd>
+          <dt>Where you see it</dt><dd>The <code>description</code> line in SKILL.md, and beside the skill's name when you type <code>/</code> in chat.</dd></dl></div>
+        <div class="card"><h3>Reference file</h3><dl>
+          <dt>What it is</dt><dd>A supporting file the skill points to. It is read only when the task needs it.</dd>
+          <dt>Like</dt><dd>An appendix you turn to for one question.</dd>
+          <dt>Where you see it</dt><dd>The <code>references/</code> and <code>assets/</code> folders inside the skill.</dd></dl></div>
+        <div class="card"><h3>Context</h3><dl>
+          <dt>What it is</dt><dd>Everything the assistant can see for this chat: your message, the files it opened, the skill it loaded. It has a size limit.</dd>
+          <dt>Like</dt><dd>The papers on the desk. Too many and the important one gets buried.</dd>
+          <dt>Where you see it</dt><dd>You do not see it directly. You notice it when a long chat starts to forget things. Start a new chat then.</dd></dl></div>
+        <div class="card"><h3>Synthetic data</h3><dl>
+          <dt>What it is</dt><dd>Invented values with the same shape as the real ones, used to design a page before real data is allowed on it.</dd>
+          <dt>Like</dt><dd>A fire drill: the same route, no fire.</dd>
+          <dt>Where you see it</dt><dd>The badge in the top bar of a page, until the numbers are real and approved.</dd></dl></div>
+      </div>
+    </section>
+
+    <section class="page" id="fits" data-title="How it fits together" data-group="The idea">
+      <p class="where">The idea</p>
+      <h1>You ask, the agent loads the skill, you decide</h1>
+      <p class="lede">Three roles act in a fixed order. The skill's files are read in stages, so only what the task needs is loaded.</p>
+      <figure class="lanes">
+        <svg viewBox="0 0 900 624" aria-hidden="true" focusable="false">
+          <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+          <line class="sep" x1="300" y1="10" x2="300" y2="614"/><line class="sep" x1="600" y1="10" x2="600" y2="614"/>
+          <text class="lane-name" x="150" y="30">You</text><text class="lane-name" x="450" y="30">Agent</text><text class="lane-name" x="750" y="30">Skill files</text>
+          <path class="flow" marker-end="url(#arrow)" d="M270 80 H450 V125"/>
+          <path class="flow" marker-end="url(#arrow)" d="M570 152 H750 V197"/>
+          <path class="flow" marker-end="url(#arrow)" d="M750 248 V269"/>
+          <path class="flow" marker-end="url(#arrow)" d="M630 296 H450 V341"/>
+          <path class="flow" marker-end="url(#arrow)" d="M450 392 V413"/>
+          <path class="flow" marker-end="url(#arrow)" d="M330 440 H150 V485"/>
+          <path class="flow" marker-end="url(#arrow)" d="M270 512 H450 V557"/>
+          <rect x="30" y="56" width="240" height="48" rx="7"/><circle cx="54" cy="80" r="13"/><text class="n" x="54" y="85">1</text><text class="t" x="76" y="85">Ask for a page in chat</text>
+          <rect class="agent" x="330" y="128" width="240" height="48" rx="7"/><circle cx="354" cy="152" r="13"/><text class="n" x="354" y="157">2</text><text class="t" x="376" y="157">Match request to skill</text>
+          <rect class="files" x="630" y="200" width="240" height="48" rx="7"/><circle cx="654" cy="224" r="13"/><text class="n" x="654" y="229">3</text><text class="t" x="676" y="229">SKILL.md is read</text>
+          <rect class="files" x="630" y="272" width="240" height="48" rx="7"/><circle cx="654" cy="296" r="13"/><text class="n" x="654" y="301">4</text><text class="t" x="676" y="301">Needed references read</text>
+          <rect class="agent" x="330" y="344" width="240" height="48" rx="7"/><circle cx="354" cy="368" r="13"/><text class="n" x="354" y="373">5</text><text class="t" x="376" y="373">Build from the shell</text>
+          <rect class="agent" x="330" y="416" width="240" height="48" rx="7"/><circle cx="354" cy="440" r="13"/><text class="n" x="354" y="445">6</text><text class="t" x="376" y="445">Render and check</text>
+          <rect x="30" y="488" width="240" height="48" rx="7"/><circle cx="54" cy="512" r="13"/><text class="n" x="54" y="517">7</text><text class="t" x="76" y="517">Review, give feedback</text>
+          <rect class="agent" x="330" y="560" width="240" height="48" rx="7"/><circle cx="354" cy="584" r="13"/><text class="n" x="354" y="589">8</text><text class="t" x="376" y="589">Record the feedback</text>
+        </svg>
+        <p class="phone-note"><b>The diagram is hidden at this width.</b> The steps below carry the same order.</p>
+        <figcaption>Lanes show who acts. Numbers and arrows show the order. The same eight steps in words:</figcaption>
+      </figure>
+      <ol class="steps">
+        <li><h3>You ask for a page in chat</h3><p>Name the skill with a slash, or describe the task and let the assistant find it.</p></li>
+        <li><h3>The agent matches your request to a skill</h3><p>It compares your words with each skill's description. This is why the description says when to use the skill.</p></li>
+        <li><h3>SKILL.md is read</h3><p>Only now do the skill's steps enter the context.</p></li>
+        <li><h3>The references the task needs are read</h3><p>A chart question pulls in the chart reference. A teaching page pulls in the teaching reference. The rest stays on the shelf.</p></li>
+        <li><h3>The agent builds the page from the shell</h3><p>It copies the starter file and fills it in, in your project folder.</p></li>
+        <li><h3>The agent renders the page and checks it</h3><p>Widths, themes, totals. It tells you what it could not check.</p></li>
+        <li><h3>You review and give feedback</h3><p>You open the file. You decide what is right.</p></li>
+        <li><h3>The agent records accepted feedback</h3><p>In the skill's preferences file, with the date and your words, so the next page starts with it.</p></li>
+      </ol>
+    </section>
+
+    <section class="page" id="anatomy" data-title="Inside a skill" data-group="The idea">
+      <p class="where">The idea</p>
+      <h1>A skill is a folder you can read</h1>
+      <p class="lede">Nothing in it is hidden or compiled. If the assistant does something you did not expect, the reason is in one of these files.</p>
+      <pre class="tree">.github/skills/analytics-report-writer/
+  SKILL.md                      name, description, the steps
+  references/
+    reader-preferences.md       house defaults and recorded feedback
+    chart-and-writing.md        which chart, which words
+    single-file-pages.md        rules for a one-file HTML page
+    teaching-pages.md           guides, walkthroughs, presentations
+    data-and-privacy.md         what may be read and shared
+    dashboard-design/           third-party design reference (MIT)
+  assets/
+    page-shell.html             the starter page every page begins from</pre>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Part</th><th scope="col">When the assistant reads it</th><th scope="col">When you would open it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Name and description</th><td>Always available, so it can match requests</td><td>The skill is not being picked up</td></tr>
+          <tr><th scope="row">The steps in SKILL.md</th><td>When the skill is used</td><td>You want to know what it will do</td></tr>
+          <tr><th scope="row">A reference file</th><td>Only when the task needs it</td><td>You disagree with a choice it made</td></tr>
+          <tr><th scope="row">The preferences file</th><td>Every task</td><td>To see or correct what has been recorded as your preference</td></tr>
+          <tr><th scope="row">The page shell</th><td>When it builds a page</td><td>To change the look of every future page</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="page" id="install" data-title="Set it up" data-group="Do it once">
+      <p class="where">Do it once</p>
+      <h1>Put the folder where the editor looks</h1>
+      <p class="lede">Setup is copying one folder. These steps follow the Visual Studio Code documentation as read on 1 December 2026. Menus and names can change between versions.</p>
+      <ol class="steps">
+        <li><h3>Get the skill folder</h3><p>Download the repository that holds it as a ZIP file and extract it. You need the folder named <code>analytics-report-writer</code> with everything inside it.</p></li>
+        <li><h3>Choose where it applies</h3><p>For one project, copy it into that project. For every project on your machine, copy it into your user folder.</p>
+          <div class="cmd"><div class="cmd-head"><span>Where the folder goes</span><button type="button" data-copy>Copy</button></div><pre>One project:    &lt;project&gt;/.github/skills/analytics-report-writer/
+Every project:  ~/.copilot/skills/analytics-report-writer/</pre></div>
+        </li>
+        <li><h3>Check that the editor sees it</h3><p>Open the Chat view and type <code>/</code>. The skill appears in the list with its description. If it does not, go to <a href="#wrong">When it goes wrong</a>.</p></li>
+      </ol>
+      <div class="callout risk"><b>Risk</b><p>On a managed computer, check that bringing in outside files is allowed before you copy anything. The folder contains text files and one HTML file. The HTML file runs its script only when someone opens it. The other files are instructions: the assistant that reads them can write files and run commands with the permissions you give it.</p></div>
+    </section>
+
+    <section class="page" id="use" data-title="Your first page" data-group="Do it once">
+      <p class="where">Do it once</p>
+      <h1>A good request has three parts</h1>
+      <p class="lede">Say what the page is for, who reads it and where the material is. Everything else the skill supplies.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Part</th><th scope="col">Weak</th><th scope="col">Better</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Purpose</th><td>"Make a dashboard"</td><td>"Show why late orders rose over the last four weeks"</td></tr>
+          <tr><th scope="row">Reader</th><td>(not said)</td><td>"For the Thursday operations meeting, on a shared screen"</td></tr>
+          <tr><th scope="row">Material</th><td>"Use the data"</td><td>"Use the sample rows in <code>data/sample-orders.csv</code>, same columns as the real extract"</td></tr>
+        </tbody>
+      </table></div>
+      <ol class="steps">
+        <li><h3>Ask</h3><p>Open the Chat view, set the mode to Agent, and send the request.</p>
+          <div class="cmd"><div class="cmd-head"><span>Example request</span><button type="button" data-copy>Copy</button></div><pre class="wrap">/analytics-report-writer Build a one-file HTML report that shows why late
+orders rose over the last four weeks. It is for the Thursday operations
+meeting on a shared screen. Use the sample rows in data/sample-orders.csv.
+Tell me the page's one question and the headline numbers before you build.</pre></div>
+        </li>
+        <li><h3>Read the plan before the page</h3><p>It states the page's question, the headline numbers and the comparison window. Correct it now. A wrong question costs more to fix later.</p></li>
+        <li><h3>Open the file it wrote</h3><p>Double-click the <code>.html</code> file. It opens in your browser with no install.</p></li>
+        <li><h3>Check it yourself</h3><p>Narrow the window to phone width. Switch the theme. Open print preview. Re-add one headline number from the table.</p></li>
+        <li><h3>Say what to change, in plain words</h3><p>"The two lines look alike" is enough. When you accept a change as a standing preference, say so, and it is recorded.</p></li>
+      </ol>
+      <details class="reveal"><summary>What if I do not name the skill?</summary><p>The assistant can still load it when your request matches the description. Naming it with the slash removes the doubt, which is useful while you are learning.</p></details>
+    </section>
+
+    <section class="page" id="day" data-title="A day in the life" data-group="In practice">
+      <p class="where">In practice</p>
+      <h1>One analyst, one page, one working day</h1>
+      <p class="lede">Morgan is an invented analyst. The day shows where the skill helps, where it gets something wrong and where a person decides.</p>
+      <p><span class="who">Morgan</span><span class="who agent">Agent</span><span class="who peer">Colleague</span> Each tag names who acted.</p>
+      <ol class="timeline">
+        <li><time>08:40</time><div class="body"><p><span class="who">Morgan</span><b>Turns a request into one question.</b></p><p>A manager asks whether Thursday's meeting can see why late orders went up. Morgan writes one line before opening the editor: "Why did late orders rise over the last four weeks?"</p></div></li>
+        <li><time>09:05</time><div class="body"><p><span class="who">Morgan</span><b>Asks the skill for a first draft on sample rows.</b></p><p class="quote">/analytics-report-writer Build a one-file report answering that question for a shared screen. Use data/sample-orders.csv. State the plan first.</p></div></li>
+        <li><time>09:20</time><div class="body"><p><span class="who agent">Agent</span><b>States the plan.</b></p><p>One question, four headline numbers, the last four weeks against the four before. Morgan spots that one week contains a public holiday and asks for it to be labelled as a short week.</p></div></li>
+        <li><time>09:45</time><div class="body"><p><span class="who agent">Agent</span><b>Delivers the first render.</b></p><p>Morgan opens the file. The eye lands on the headline, then the chart. Two lines are hard to tell apart, so Morgan asks for a different line pattern and a label at the end of each line.</p></div></li>
+        <li><time>10:30</time><div class="body"><p><span class="who">Morgan</span><b>Re-adds the totals and finds a mismatch.</b></p><p>The headline says 214 late orders. The table adds up to 211. The agent traces it: the headline counted three cancelled orders. It fixes the count and adds the definition of "late" to the page.</p></div></li>
+        <li><time>11:15</time><div class="body"><p><span class="who">Morgan</span><b>Swaps in the approved extract.</b></p><p>Only now, inside the team's data boundary. The "Synthetic data" badge comes off because the numbers are real and this audience may see them.</p></div></li>
+        <li><time>13:30</time><div class="body"><p><span class="who peer">Colleague</span><b>Reads it cold.</b></p><p>One question comes back: "Is a late order late to ship or late to arrive?" The answer goes on the page, next to the headline.</p></div></li>
+        <li><time>15:00</time><div class="body"><p><span class="who">Morgan</span><b>Shares the file.</b></p><p>A person sends it to the meeting channel. The agent does not publish, email or upload.</p></div></li>
+        <li><time>15:10</time><div class="body"><p><span class="who agent">Agent</span><b>Records two accepted preferences.</b></p><p>"Label short weeks" and "label lines at their ends" go into the preferences file with the date and Morgan's words. The next page starts with both.</p></div></li>
+        <li><time>Thu</time><div class="body"><p><span class="who">Morgan</span><b>Presents from the same file.</b></p><p>Present mode, arrow keys, no slides to rebuild.</p></div></li>
+      </ol>
+      <div class="callout"><b>Note</b><p>Three of the ten moments are corrections. That is normal. The skill makes the first draft consistent; the checks make it right.</p></div>
+    </section>
+
+    <section class="page" id="wrong" data-title="When it goes wrong" data-group="In practice">
+      <p class="where">In practice</p>
+      <h1>Six problems you will actually meet</h1>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">What you see</th><th scope="col">Likely cause</th><th scope="col">What to do</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The skill is not in the list when you type <code>/</code></th><td>The folder is in the wrong place, or its name differs from the <code>name</code> line in SKILL.md</td><td>Check the path and that both names match exactly, in lowercase with hyphens. On a managed computer, ask whether skills are allowed.</td></tr>
+          <tr><th scope="row">The page ignores the house rules</th><td>The skill was not loaded for this chat</td><td>Name it with the slash and ask again</td></tr>
+          <tr><th scope="row">A headline number disagrees with the table</th><td>Two definitions of the same measure</td><td>Ask for the totals check and the definition on the page. Re-add it yourself.</td></tr>
+          <tr><th scope="row">Two series look the same</th><td>Colour is doing the work alone</td><td>Ask for line patterns, marker shapes and direct labels. Look at it in grayscale.</td></tr>
+          <tr><th scope="row">The chat starts forgetting earlier decisions</th><td>The context is full</td><td>Ask for a short summary of decisions, start a new chat and paste it in</td></tr>
+          <tr><th scope="row">It asks for, or reaches for, real data</th><td>The request did not name a sample source</td><td>Stop. Point it at sample rows. Real data waits for your team's rules.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="page" id="check" data-title="Check yourself" data-group="Keep">
+      <p class="where">Keep</p>
+      <h1>Five questions</h1>
+      <p class="lede">Answer each aloud, then open it.</p>
+      <details class="reveal"><summary>1. What is the one file every skill must have, and what two things does its top section say?</summary><p>SKILL.md. Its name and its description: what the skill does and when to use it.</p></details>
+      <details class="reveal"><summary>2. Why are the references separate files?</summary><p>So only the ones a task needs are read. That keeps the context small and the important instructions visible.</p></details>
+      <details class="reveal"><summary>3. Name the three parts of a good request.</summary><p>What the page is for, who reads it, and where the material is.</p></details>
+      <details class="reveal"><summary>4. The page looks right. What do you still check before sharing it?</summary><p>Phone width, both themes, print preview, and one headline number re-added from the table. Then a person who was not involved reads it.</p></details>
+      <details class="reveal"><summary>5. Who decides that a page is ready, and who sends it?</summary><p>You decide. A person sends it. The agent drafts and checks.</p></details>
+    </section>
+
+    <section class="page" id="keep" data-title="Keep this" data-group="Keep">
+      <p class="where">Keep</p>
+      <h1>One-screen reference</h1>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">I want to</th><th scope="col">Do this</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Install for one project</th><td>Copy the folder to <code>.github/skills/analytics-report-writer/</code></td></tr>
+          <tr><th scope="row">Install for every project</th><td>Copy the folder to <code>~/.copilot/skills/analytics-report-writer/</code></td></tr>
+          <tr><th scope="row">Use it</th><td>Type <code>/analytics-report-writer</code> in chat, then purpose, reader, material</td></tr>
+          <tr><th scope="row">See what it will do</th><td>Open SKILL.md</td></tr>
+          <tr><th scope="row">Change the look of every page</th><td>Edit the tokens at the top of <code>assets/page-shell.html</code></td></tr>
+          <tr><th scope="row">Make a preference stick</th><td>Say "accept this as a standing preference". It is added to <code>references/reader-preferences.md</code>.</td></tr>
+          <tr><th scope="row">Present a page</th><td>Press Present, then use the arrow keys. Escape leaves.</td></tr>
+          <tr><th scope="row">Send a page to someone without the tools</th><td>Send the <code>.html</code> file, or print it to PDF</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout check"><b>Check</b><p>Before sharing: phone width, both themes, print preview, one total re-added, one cold reader, and the data badge matches the data.</p></div>
+    </section>
+
+
+    <nav class="pager" aria-label="Previous and next section">
+      <a id="prev" href="#">&larr; Previous</a>
+      <span id="count"></span>
+      <a id="next" href="#">Next &rarr;</a>
+    </nav>
+  </main>
+</div>
+
+<script>
+"use strict";
+(function () {
+  const root = document.documentElement;
+  const pages = Array.from(document.querySelectorAll("section.page"));
+  const nav = document.getElementById("nav");
+  const picker = document.getElementById("picker");
+  const main = document.getElementById("content");
+  const baseTitle = document.title;
+  if (!pages.length) return;
+
+  // Build the rail menu and the phone picker from the sections themselves.
+  let lastGroup = null, optgroup = null;
+  for (const page of pages) {
+    const group = page.dataset.group || "";
+    if (group !== lastGroup) {
+      if (group) {
+        const heading = document.createElement("p");
+        heading.className = "group";
+        heading.textContent = group;
+        nav.append(heading);
+        optgroup = document.createElement("optgroup");
+        optgroup.label = group;
+        picker.append(optgroup);
+      } else { optgroup = null; }
+      lastGroup = group;
+    }
+    const link = document.createElement("a");
+    link.href = "#" + page.id;
+    link.textContent = page.dataset.title || page.id;
+    nav.append(link);
+    (optgroup || picker).append(new Option(page.dataset.title || page.id, page.id));
+  }
+
+  function currentIndex() {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const page = target ? target.closest("section.page") : null;
+    return { index: Math.max(0, pages.indexOf(page)), target: target && target !== page ? target : null };
+  }
+
+  function show(moveFocus) {
+    const { index, target } = currentIndex();
+    pages.forEach((page, i) => { page.hidden = i !== index; });
+    const page = pages[index];
+    for (const link of nav.querySelectorAll("a")) {
+      if (link.hash === "#" + page.id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    picker.value = page.id;
+    document.title = (page.dataset.title || page.id) + " · " + baseTitle;
+    document.getElementById("count").textContent = (index + 1) + " of " + pages.length;
+    document.getElementById("meter-fill").style.width = ((index + 1) / pages.length * 100) + "%";
+    const prev = document.getElementById("prev"), next = document.getElementById("next");
+    prev.hidden = index === 0;
+    next.hidden = index === pages.length - 1;
+    if (index > 0) prev.href = "#" + pages[index - 1].id;
+    if (index < pages.length - 1) next.href = "#" + pages[index + 1].id;
+    if (target) target.scrollIntoView();
+    else { window.scrollTo(0, 0); if (moveFocus) main.focus({ preventScroll: true }); }
+  }
+
+  function step(delta) {
+    const next = pages[currentIndex().index + delta];
+    if (next) location.hash = next.id;
+  }
+
+  window.addEventListener("hashchange", () => show(true));
+  picker.addEventListener("change", () => { location.hash = picker.value; });
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest("input, select, textarea, summary, [contenteditable]")) return;
+    if (event.key === "ArrowRight") step(1);
+    else if (event.key === "ArrowLeft") step(-1);
+    else if (event.key === "Escape" && root.dataset.mode === "present") togglePresent();
+  });
+
+  // Present mode: hides the menu and enlarges the type. Arrow keys still move between sections.
+  const presentButton = document.getElementById("btn-present");
+  function togglePresent() {
+    const on = root.dataset.mode !== "present";
+    if (on) root.dataset.mode = "present"; else delete root.dataset.mode;
+    presentButton.setAttribute("aria-pressed", String(on));
+  }
+  presentButton.addEventListener("click", togglePresent);
+
+  // Theme: follows the device until the reader picks one. The choice is kept in this browser only.
+  const themeButton = document.getElementById("btn-theme");
+  const themes = ["auto", "light", "dark"];
+  function applyTheme(name) {
+    if (name === "auto") delete root.dataset.theme; else root.dataset.theme = name;
+    themeButton.textContent = "Theme: " + name;
+  }
+  // An author can force a theme by writing data-theme="light" or "dark" on the <html> tag.
+  let saved = root.dataset.theme || "auto";
+  try { saved = localStorage.getItem("page-theme") || saved; } catch (error) { /* storage can be blocked */ }
+  applyTheme(themes.includes(saved) ? saved : "auto");
+  themeButton.addEventListener("click", () => {
+    const name = themes[(themes.indexOf(root.dataset.theme || "auto") + 1) % themes.length];
+    applyTheme(name);
+    try { localStorage.setItem("page-theme", name); } catch (error) { /* keep working without it */ }
+  });
+
+  // Copy buttons: copy the text of the block they sit on.
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-copy]");
+    if (!button) return;
+    const text = button.closest(".cmd").querySelector("pre").textContent;
+    const done = () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy"; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+  });
+
+  show(false);
+})();
+</script>
+</body>
+</html>

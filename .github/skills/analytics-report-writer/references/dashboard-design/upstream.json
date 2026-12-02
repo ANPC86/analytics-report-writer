@@ -1,0 +1,56 @@
+{
+  "repository": "https://github.com/abdiraimov-otabek/dashboard-design-skill",
+  "commit": "b813324aea08dc19a82d2bd9ea73824dfdd0e844",
+  "retrieved": "2026-10-30",
+  "license": "MIT",
+  "files": {
+    "LICENSE": {
+      "source": "LICENSE",
+      "sha256": "6c9bb2ab802afd0fabed9c0a9539e2841ad23b12d0c3408ec5d0aa8a0780694e"
+    },
+    "upstream-skill.md": {
+      "source": "skills/dashboard-design/SKILL.md",
+      "sha256": "63d1e1c7b5ce9f9ec2beb97e2c2ecb4443280cbef94ed101150ae05915e796ff"
+    },
+    "references/case-study-datafast.md": {
+      "source": "skills/dashboard-design/references/case-study-datafast.md",
+      "sha256": "62c018b049f84099e1ca346d9b0b79abdc5a0e3646bbce9e2fd9a98c079d66f7"
+    },
+    "references/case-study-school-dashboard.md": {
+      "source": "skills/dashboard-design/references/case-study-school-dashboard.md",
+      "sha256": "8433e5882177cf500ddf7e6efdba628764f0f0b78aefe8611e1c908129163c13"
+    },
+    "references/components.md": {
+      "source": "skills/dashboard-design/references/components.md",
+      "sha256": "e90f138db4e5d9aafc904f9dadee554878bbfa5766069d0c2108bf82aa528cf5"
+    },
+    "references/layout.md": {
+      "source": "skills/dashboard-design/references/layout.md",
+      "sha256": "7fb2a5b9c0e153ff3209e1fdaccf944fc303eeaf82c3fcca937083a98d0faf61"
+    },
+    "references/perception.md": {
+      "source": "skills/dashboard-design/references/perception.md",
+      "sha256": "3fb8c857828f4f2cbd2680ff4c21bc5550cc2f8cfd9661010a038d6b4e72493a"
+    },
+    "references/qa.md": {
+      "source": "skills/dashboard-design/references/qa.md",
+      "sha256": "dc46ae0ef37a65d7c9841bb8f417007a16039ceb72d827838cdedf80781cf76d"
+    },
+    "references/snippets.md": {
+      "source": "skills/dashboard-design/references/snippets.md",
+      "sha256": "d37a9160a862971b035c5664b145ca9b5b2b5512bde89c01236de800ed891af5"
+    },
+    "references/sources.md": {
+      "source": "skills/dashboard-design/references/sources.md",
+      "sha256": "73e52818c194d3b5852a7a7c00448390917ae3576f100f6301f9a3be4152fa4c"
+    },
+    "references/swiftui.md": {
+      "source": "skills/dashboard-design/references/swiftui.md",
+      "sha256": "d581b6efbf4dac3d1613004dc97860b7040121eaf77277c9c822fce29cdab21f"
+    },
+    "references/tokens.md": {
+      "source": "skills/dashboard-design/references/tokens.md",
+      "sha256": "909fab3d72c5a39a008a7ef1b7a7ca8ed30d6c7e09065ff52e56c683547f23fe"
+    }
+  }
+}

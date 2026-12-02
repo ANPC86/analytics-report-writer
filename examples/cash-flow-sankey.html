@@ -1,0 +1,1070 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio cash flow, Q3</title>
+<!--
+  Example: a cash-flow report built around a flow (Sankey) diagram, made from the page shell.
+  The organisation and every figure are invented. The diagram is drawn by the second script
+  at the end of the file; its data sits in one array at the top of that script.
+
+  Single-file page shell. No build step, no external requests: open the file in a browser.
+  How it works: every <section class="page"> is one screen. The script builds the menu from the
+  sections, shows one at a time and keeps the address bar in step, so a link to "#some-id" opens
+  that screen. Without JavaScript all sections show in order, and printing always shows them all.
+  To adapt: change the title, the tokens under :root and the sections. Delete the parts you do not use.
+-->
+<style>
+/* Tokens. Every colour on the page is one of these, with a light and a dark value. */
+:root {
+  color-scheme: light;
+  --bg: #E7E2D6; --surface: #F3EFE6; --ink: #1F1E1C; --ink-2: #4A4741;
+  --rule: #B7B0A1; --edge: #6B665D; --wash: #D9D3C4; --code-bg: #DCD6C8;
+  --accent: #16555A; --accent-ink: #FFFFFF; --warn: #8A4A14;
+  /* Chart series: each pairs a colour with its own line pattern and marker shape. */
+  --s1: #1F1E1C; --s2: #16555A; --s3: #9A4F12; --hist: #7A756B;
+  /* Added for this report. Stripe shades for the two "money kept" bands: each is a shade of its own band. */
+  --s1-shade: #5A564E; --hist-shade: #4F4B44;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+/* The dark palette is for screens. Print always uses the light one. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+    --s1-shade: #A9A59C; --hist-shade: #B3AFA6;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+    --s1-shade: #A9A59C; --hist-shade: #B3AFA6;
+  }
+}
+
+* { box-sizing: border-box; }
+html { font-size: 17.5px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--sans); }
+h1, h2, h3, p, figure, ul, ol, dl, dd { margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; font-weight: 650; text-wrap: balance; }
+h2 { font-size: 1.4rem; line-height: 1.2; font-weight: 650; }
+h3 { font-size: 1.08rem; line-height: 1.3; font-weight: 650; }
+a { color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
+p code, li code, td code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+
+.skip { position: fixed; top: -120px; left: 1rem; z-index: 20; background: var(--surface); color: var(--ink); padding: 0.7rem 1rem; border: 2px solid var(--ink); }
+.skip:focus { top: 1rem; }
+
+/* Masthead: title, data label, the two switches, and a position bar. */
+.mast { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 2px solid var(--ink); }
+.mast-in { max-width: 1320px; margin: auto; padding: 10px clamp(1rem, 3vw, 2.5rem); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.brand { font-weight: 700; margin-right: auto; }
+.badge { font-size: 0.86rem; font-weight: 650; padding: 2px 9px; border: 2px dashed var(--edge); border-radius: 5px; white-space: nowrap; }
+.tools { display: flex; gap: 8px; }
+.tools button { font: 650 0.9rem/1 var(--sans); min-height: 40px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.tools button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.meter { height: 6px; background: var(--wash); }
+.meter span { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* Layout: a menu rail beside one reading column. */
+.layout { max-width: 1320px; margin: auto; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+.rail { padding: 2rem 1.2rem 2rem clamp(1rem, 3vw, 2.5rem); border-right: 1px solid var(--rule); }
+.rail nav { position: sticky; top: 84px; display: grid; gap: 2px; }
+.rail .group { margin: 1.1rem 0 0.3rem; font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.rail .group:first-child { margin-top: 0; }
+.rail a { display: block; padding: 0.4rem 0.7rem; border-left: 4px solid transparent; color: var(--ink); text-decoration: none; border-radius: 0 5px 5px 0; }
+.rail a:hover { background: var(--wash); }
+.rail a[aria-current="page"] { background: var(--wash); border-left-color: var(--accent); font-weight: 700; }
+.mobile-nav { display: none; }
+main { min-width: 0; padding: clamp(1.4rem, 3vw, 2.8rem) clamp(1rem, 4vw, 3.5rem) 3rem; }
+main:focus { outline: none; }
+.page { display: grid; gap: 1.3rem; align-content: start; }
+.page > * { min-width: 0; }
+/* A link to a screen always lands at the top of the window. A link to an id inside one clears the sticky top bar. */
+.page { scroll-margin-top: 100vh; }
+.page [id] { scroll-margin-top: 7rem; }
+.where { font-size: 0.92rem; font-weight: 650; color: var(--ink-2); }
+.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 62ch; }
+.page p, .page li { max-width: 70ch; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.pager a { font-weight: 650; padding: 0.55rem 0.2rem; min-height: 44px; display: inline-flex; align-items: center; }
+.pager span { font-size: 0.92rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Components. */
+.panel { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 1.1rem 1.2rem; display: grid; gap: 0.7rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kpi { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.9rem 1rem; }
+.kpi .label { font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+.kpi .value { font-size: 2rem; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .base { font-size: 0.9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Callouts: the word names the kind and each kind has its own border shape. */
+.callout { border: 2px solid var(--edge); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.3rem; background: var(--surface); }
+.callout > b:first-child { font-size: 0.9rem; }
+.callout.check { border-style: double; border-width: 5px; }
+.callout.risk { border-style: dashed; border-color: var(--warn); }
+.callout.risk > b:first-child { color: var(--warn); }
+.steps { list-style: none; padding: 0; counter-reset: step; display: grid; }
+.steps > li { counter-increment: step; position: relative; padding: 0.85rem 0 0.85rem 3rem; border-bottom: 1px solid var(--rule); display: grid; gap: 0.3rem; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.8rem; width: 2rem; height: 2rem; display: grid; place-content: center; border: 2px solid var(--ink); border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); }
+thead th { border-bottom: 2px solid var(--ink); font-size: 0.88rem; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmd { border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--code-bg); }
+.cmd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 6px 4px 12px; background: var(--surface); border-bottom: 2px solid var(--ink); font-size: 0.88rem; font-weight: 650; }
+.cmd-head button { font: 650 0.86rem/1 var(--sans); min-height: 34px; padding: 4px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.cmd pre { margin: 0; padding: 0.8rem 1rem; overflow-x: auto; line-height: 1.5; white-space: pre; }
+.cmd pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; } /* for prose, such as a request to paste into chat */
+details.reveal { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.7rem 1rem; }
+details.reveal summary { cursor: pointer; font-weight: 650; min-height: 30px; }
+details.reveal > *:not(summary) { margin-top: 0.6rem; }
+figure { display: grid; gap: 0.5rem; }
+figcaption { font-size: 0.92rem; color: var(--ink-2); max-width: 70ch; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+
+/* Present mode: no menu rail, larger type, for a shared screen or a projector. */
+:root[data-mode="present"] { font-size: 21px; }
+:root[data-mode="present"] .rail { display: none; }
+:root[data-mode="present"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+
+@media (max-width: 860px) {
+  .layout { display: block; }
+  .rail { display: none; }
+  .mobile-nav { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--rule); }
+  .mobile-nav label { font-weight: 650; }
+  .mobile-nav select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--edge); border-radius: 6px; padding: 0.3rem; }
+  #btn-present { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) { .meter span { transition: width 0.2s ease; } }
+@media print {
+  .mast, .rail, .mobile-nav, .pager, .skip, .cmd-head button { display: none !important; }
+  .layout { display: block; }
+  .page { display: grid !important; break-after: page; margin-bottom: 2rem; }
+  body { background: #fff; color: #000; }
+  /* A wide table cannot scroll on paper, so it is set smaller and allowed its full width. */
+  .tablewrap { overflow: visible; }
+  table { font-size: 0.72rem; }
+  th, td { padding: 0.35rem 0.4rem; }
+  .callout, .kpi, .panel p, tr, .steps > li { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}
+
+/* ---- Additions for this report. Everything above is the page shell, plus the two stripe tokens. ---- */
+
+/* Headline numbers sit two across on a phone, so the diagram starts sooner. */
+@media (max-width: 480px) {
+  .kpis { grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .kpi { padding: 0.7rem 0.75rem; }
+  .kpi .value { font-size: 1.5rem; }
+}
+
+/* Flow diagram. The script draws one SVG on a wide column and two stacked halves on a narrow one. */
+.flow { gap: 0.8rem; }
+.flow-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.flow-chart svg + svg { margin-top: 1.6rem; }
+.flow-chart.is-split svg { max-width: 600px; }
+.sk-chart text { user-select: none; -webkit-user-select: none; }
+.sk-head { fill: var(--ink-2); font-weight: 650; }
+.sk-name { font-weight: 650; }
+.sk-amount { font-variant-numeric: tabular-nums; }
+.sk-bar { fill: var(--s1); }
+.sk-box { fill: var(--surface); stroke: var(--s1); stroke-width: 2; }
+.sk-pad { fill: transparent; }
+/* Bands take the fill of their pool. Payroll and operating are solid: money spent.
+   Tax and reserves are striped, each in a shade of its own band: money kept. */
+.sk-band { stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
+.fam-pay .sk-band { fill: var(--s2); }
+.fam-op .sk-band { fill: var(--s3); }
+.pt-tax-base { fill: var(--s1); }
+.pt-tax-line { fill: var(--s1-shade); }
+.pt-res-base { fill: var(--hist); }
+.pt-res-line { fill: var(--hist-shade); }
+.sk-hit { fill: none; stroke: transparent; pointer-events: stroke; }
+.sk-mark { cursor: pointer; outline: none; }
+/* A selected flow stays at full strength and the rest step back. */
+.sk-chart.has-active .sk-link:not(.is-on) { opacity: 0.16; }
+.sk-chart.has-active .sk-node:not(.is-on) { opacity: 0.45; }
+.sk-link:focus-visible .sk-band, .sk-link.is-pinned .sk-band { stroke: var(--ink); stroke-width: 2.5; }
+.sk-node:focus-visible .sk-bar, .sk-node.is-pinned .sk-bar,
+.sk-node:focus-visible .sk-box, .sk-node.is-pinned .sk-box { stroke: var(--accent); stroke-width: 4; }
+@media (prefers-reduced-motion: no-preference) { .sk-mark { transition: opacity 0.12s ease; } }
+
+/* The selected flow in words. It stays under the top bar while the diagram scrolls past. */
+.readout { position: sticky; top: calc(var(--mast-h, 4.4rem) + 0.4rem); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; min-height: 4.2rem; padding: 0.6rem 0.9rem; background: var(--surface); border: 2px solid var(--ink); border-radius: 8px; }
+.readout p { flex: 1 1 18rem; max-width: none; font-variant-numeric: tabular-nums; }
+.readout button { font: 650 0.86rem/1 var(--sans); min-height: 40px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+
+/* Ranked rows: one per use, with a filled bar for this quarter and an outlined bar for the previous one. */
+.rank-wrap { container-type: inline-size; display: grid; gap: 0.6rem; }
+.rank-key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; font-size: 0.92rem; color: var(--ink-2); }
+.rank-key span { display: inline-flex; align-items: center; gap: 0.5rem; }
+.rank-key .bar { width: 2.4rem; }
+.rank { list-style: none; padding: 0; }
+.rank-row { position: relative; display: grid; grid-template-columns: minmax(10rem, 1.2fr) minmax(7rem, 2.4fr) 5.2rem 5.2rem 5.2rem; column-gap: 1rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
+.rank > li { max-width: none; }
+.rank-head { padding-top: 0; font-size: 0.88rem; font-weight: 650; border-bottom: 2px solid var(--ink); }
+.rank-total { font-weight: 650; border-bottom: 2px solid var(--ink); }
+.r-name { display: grid; }
+.r-pool { font-size: 0.86rem; color: var(--ink-2); }
+.r-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r-bars { display: grid; gap: 3px; }
+.bar { display: block; height: 14px; min-width: 3px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.bar.prev { height: 9px; border: 2px solid var(--ink-2); }
+.bar.fam-pay { background: var(--s2); }
+.bar.fam-op { background: var(--s3); }
+.bar.fam-tax { background: repeating-linear-gradient(135deg, var(--s1) 0 5px, var(--s1-shade) 5px 9px); }
+.bar.fam-res { background: repeating-linear-gradient(45deg, var(--hist) 0 5px, var(--hist-shade) 5px 9px); }
+/* Each number carries its column label for a screen reader. On a wide column the header row shows the labels once instead. */
+.k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container (max-width: 620px) {
+  .rank-head { display: none; }
+  .rank > li:first-child { border-top: 2px solid var(--ink); }
+  .rank-row { grid-template-columns: repeat(3, 1fr); row-gap: 0.35rem; }
+  .r-name, .r-bars { grid-column: 1 / -1; }
+  .r-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; }
+  .r-num { text-align: left; }
+  .k { position: static; display: block; width: auto; height: auto; clip-path: none; font-size: 0.82rem; font-weight: 650; color: var(--ink-2); }
+}
+
+/* Ledger: group headings and stage totals. */
+.ledger .grp th { background: var(--wash); font-size: 0.9rem; }
+.ledger .sub th, .ledger .sub td { font-weight: 650; border-bottom: 2px solid var(--ink); }
+
+@media print {
+  .readout { display: none !important; }
+  /* The figure is laid out as plain blocks on paper, so a page break cannot pull the caption over the diagram. */
+  .page:has(.flow) { display: block !important; }
+  .page:has(.flow) > * { margin-bottom: 1rem; }
+  .flow { display: block; }
+  .flow > * { margin-bottom: 0.8rem; }
+  .flow-chart svg, .rank-row { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+
+<header class="mast">
+  <div class="mast-in">
+    <span class="brand">Studio cash flow, Q3</span>
+    <span class="badge">Synthetic data</span>
+    <div class="tools">
+      <button type="button" id="btn-present" aria-pressed="false">Present</button>
+      <button type="button" id="btn-theme">Theme: auto</button>
+    </div>
+  </div>
+  <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+</header>
+
+<div class="layout">
+  <aside class="rail"><nav id="nav" aria-label="Sections"></nav></aside>
+  <div class="mobile-nav"><label for="picker">Section</label><select id="picker"></select></div>
+
+  <main id="content" tabindex="-1">
+
+    <!-- One <section class="page"> per screen. data-title names it in the menu; data-group puts it under a heading. -->
+    <section class="page" id="flows" data-title="Flows" data-group="The quarter">
+      <p class="where">Q3, July to September. A complete quarter.</p>
+      <h1>Where did the quarter's money go?</h1>
+      <p class="lede">More than half went to payroll: $252,000 of the $480,000 the studio received. Operating costs took $136,000, and the other $92,000 was kept, either set aside for tax or added to reserves.</p>
+      <div class="kpis">
+        <div class="kpi"><p class="label">Received</p><p class="value">$<span data-figure="total">480,000</span></p><p class="base">was $<span data-figure="previous">452,000</span> in Q2</p></div>
+        <div class="kpi"><p class="label">Payroll</p><p class="value">$<span data-figure="payroll">252,000</span></p><p class="base">was $<span data-figure="payroll-previous">244,000</span> in Q2</p></div>
+        <div class="kpi"><p class="label">Operating costs</p><p class="value">$<span data-figure="operating">136,000</span></p><p class="base">was $<span data-figure="operating-previous">131,000</span> in Q2</p></div>
+        <div class="kpi"><p class="label">Kept: tax and reserves</p><p class="value">$<span data-figure="kept">92,000</span></p><p class="base">was $<span data-figure="kept-previous">77,000</span> in Q2</p></div>
+      </div>
+      <div class="callout risk" id="data-warning" hidden><b>Check failed</b><p></p></div>
+      <figure class="flow">
+        <h2>From sources, through pools, to uses</h2>
+        <p>Read from left to right. The thickness of a band is its amount, and every column adds up to $480,000. Solid bands are money spent. Striped bands are money kept.</p>
+        <div class="readout" id="flow-readout" hidden>
+          <p id="flow-says" aria-live="polite"></p>
+          <button type="button" id="flow-clear" hidden>Clear selection</button>
+        </div>
+        <div class="flow-chart" id="flow-chart"><p>The diagram is drawn by the script in this file. With scripts turned off, the <a href="#ledger">Ledger</a> lists every value.</p></div>
+        <figcaption>Amounts are in dollars. The <a href="#ledger">Ledger</a> gives the exact amount of every band, and <a href="#how-to-read">How to read this</a> explains the diagram.</figcaption>
+      </figure>
+      <div class="callout"><b>Note</b><p>The studio and every figure on this page are invented. The page illustrates a report layout. It is not financial or tax advice.</p></div>
+    </section>
+
+    <section class="page" id="breakdown" data-title="Breakdown" data-group="The quarter">
+      <p class="where">Q3, July to September, against Q2, April to June. Both are complete quarters.</p>
+      <h1>Where it went, largest first</h1>
+      <p class="lede">Salaries took $206,000, more than the next four uses added together. Against Q2, the largest moves were $10,000 more held in reserve and $7,000 more spent on contractors. Equipment was the only use that fell.</p>
+      <div class="rank-wrap">
+        <p class="rank-key">
+          <span><span class="bar fam-pay" aria-hidden="true"></span>Filled bar: Q3</span>
+          <span><span class="bar prev" aria-hidden="true"></span>Outlined bar: Q2</span>
+          <span><span class="bar fam-tax" aria-hidden="true"></span>Striped fill: money kept</span>
+        </p>
+        <div class="rank-row rank-head" aria-hidden="true"><span>Use and its pool</span><span>Amount, on one scale from zero</span><span class="r-num">Q3</span><span class="r-num">Q2</span><span class="r-num">Change</span></div>
+        <ol class="rank">
+          <li class="rank-row" data-use="salaries">
+            <span class="r-name"><b>Salaries</b><span class="r-pool">Payroll</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-pay" style="width:100%"></span><span class="bar prev" style="width:97.57%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">206,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">201,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+5,000</span></span>
+          </li>
+          <li class="rank-row" data-use="tax-held">
+            <span class="r-name"><b>Held for tax</b><span class="r-pool">Tax set aside (kept)</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-tax" style="width:25.24%"></span><span class="bar prev" style="width:22.82%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">52,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">47,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+5,000</span></span>
+          </li>
+          <li class="rank-row" data-use="benefits">
+            <span class="r-name"><b>Staff benefits</b><span class="r-pool">Payroll</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-pay" style="width:22.33%"></span><span class="bar prev" style="width:20.87%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">46,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">43,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+3,000</span></span>
+          </li>
+          <li class="rank-row" data-use="rent">
+            <span class="r-name"><b>Rent and utilities</b><span class="r-pool">Operating costs</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-op" style="width:20.87%"></span><span class="bar prev" style="width:20.87%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">43,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">43,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">0</span></span>
+          </li>
+          <li class="rank-row" data-use="reserve-held">
+            <span class="r-name"><b>Held in reserve</b><span class="r-pool">Reserves (kept)</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-res" style="width:19.42%"></span><span class="bar prev" style="width:14.56%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">40,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">30,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+10,000</span></span>
+          </li>
+          <li class="rank-row" data-use="contractors">
+            <span class="r-name"><b>Contractors</b><span class="r-pool">Operating costs</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-op" style="width:16.5%"></span><span class="bar prev" style="width:13.11%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">34,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">27,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+7,000</span></span>
+          </li>
+          <li class="rank-row" data-use="software">
+            <span class="r-name"><b>Software</b><span class="r-pool">Operating costs</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-op" style="width:11.17%"></span><span class="bar prev" style="width:10.68%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">23,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">22,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+1,000</span></span>
+          </li>
+          <li class="rank-row" data-use="equipment">
+            <span class="r-name"><b>Equipment</b><span class="r-pool">Operating costs</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-op" style="width:7.28%"></span><span class="bar prev" style="width:9.71%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">15,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">20,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">&minus;5,000</span></span>
+          </li>
+          <li class="rank-row" data-use="marketing">
+            <span class="r-name"><b>Marketing</b><span class="r-pool">Operating costs</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-op" style="width:5.83%"></span><span class="bar prev" style="width:5.34%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">12,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">11,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+1,000</span></span>
+          </li>
+          <li class="rank-row" data-use="other-operating">
+            <span class="r-name"><b>Other operating</b><span class="r-pool">Operating costs</span></span>
+            <span class="r-bars" aria-hidden="true"><span class="bar fam-op" style="width:4.37%"></span><span class="bar prev" style="width:3.88%"></span></span>
+            <span class="r-num"><span class="k">Q3 </span><span class="q-now">9,000</span></span>
+            <span class="r-num"><span class="k">Q2 </span><span class="q-prev">8,000</span></span>
+            <span class="r-num"><span class="k">Change </span><span class="q-change">+1,000</span></span>
+          </li>
+        </ol>
+        <div class="rank-row rank-total">
+          <span class="r-name">Total</span>
+          <span></span>
+          <span class="r-num"><span class="k">Q3 </span><span data-figure="total">480,000</span></span>
+          <span class="r-num"><span class="k">Q2 </span><span data-figure="previous">452,000</span></span>
+          <span class="r-num"><span class="k">Change </span><span data-figure="change">+28,000</span></span>
+        </div>
+      </div>
+      <p>Amounts are in dollars. The bars share one scale that starts at zero, and the full width is $206,000, the largest amount. Other operating is listed last because it is a mix of small costs, and here it is also the smallest.</p>
+      <p>Changes are plain numbers with no good or bad colouring. This page sets no targets, so spending more or less is reported, not judged.</p>
+    </section>
+
+    <section class="page" id="ledger" data-title="Ledger" data-group="Evidence">
+      <p class="where">Q3, July to September. A complete quarter.</p>
+      <h1>Every flow, with its exact amount</h1>
+      <p class="lede">Each row in the first table is one band in the diagram, and each row in the second is one bar. Both halves of the diagram, and all three columns of bars, add up to the same $480,000.</p>
+      <h2>Bands</h2>
+      <div class="tablewrap"><table class="ledger">
+        <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col" class="num">Amount ($)</th><th scope="col" class="num">Share of total</th></tr></thead>
+        <tbody>
+          <tr class="grp"><th colspan="4" scope="rowgroup">Sources to pools</th></tr>
+          <tr data-flow="projects&gt;payroll"><td>Client projects</td><td>Payroll</td><td class="num">186,000</td><td class="num">38.8%</td></tr>
+          <tr data-flow="projects&gt;operating"><td>Client projects</td><td>Operating costs</td><td class="num">70,000</td><td class="num">14.6%</td></tr>
+          <tr data-flow="projects&gt;tax"><td>Client projects</td><td>Tax set aside</td><td class="num">34,000</td><td class="num">7.1%</td></tr>
+          <tr data-flow="projects&gt;reserves"><td>Client projects</td><td>Reserves</td><td class="num">22,000</td><td class="num">4.6%</td></tr>
+          <tr data-flow="retainers&gt;payroll"><td>Retainers</td><td>Payroll</td><td class="num">66,000</td><td class="num">13.8%</td></tr>
+          <tr data-flow="retainers&gt;operating"><td>Retainers</td><td>Operating costs</td><td class="num">40,000</td><td class="num">8.3%</td></tr>
+          <tr data-flow="retainers&gt;tax"><td>Retainers</td><td>Tax set aside</td><td class="num">12,000</td><td class="num">2.5%</td></tr>
+          <tr data-flow="workshops&gt;operating"><td>Workshops</td><td>Operating costs</td><td class="num">26,000</td><td class="num">5.4%</td></tr>
+          <tr data-flow="workshops&gt;tax"><td>Workshops</td><td>Tax set aside</td><td class="num">6,000</td><td class="num">1.3%</td></tr>
+          <tr data-flow="workshops&gt;reserves"><td>Workshops</td><td>Reserves</td><td class="num">4,000</td><td class="num">0.8%</td></tr>
+          <tr data-flow="other-income&gt;reserves"><td>Other income</td><td>Reserves</td><td class="num">14,000</td><td class="num">2.9%</td></tr>
+          <tr class="sub"><th scope="row" colspan="2">All sources to pools</th><td class="num" data-figure="total">480,000</td><td class="num">100.0%</td></tr>
+        </tbody>
+        <tbody>
+          <tr class="grp"><th colspan="4" scope="rowgroup">Pools to uses</th></tr>
+          <tr data-flow="payroll&gt;salaries"><td>Payroll</td><td>Salaries</td><td class="num">206,000</td><td class="num">42.9%</td></tr>
+          <tr data-flow="payroll&gt;benefits"><td>Payroll</td><td>Staff benefits</td><td class="num">46,000</td><td class="num">9.6%</td></tr>
+          <tr data-flow="operating&gt;rent"><td>Operating costs</td><td>Rent and utilities</td><td class="num">43,000</td><td class="num">9.0%</td></tr>
+          <tr data-flow="operating&gt;contractors"><td>Operating costs</td><td>Contractors</td><td class="num">34,000</td><td class="num">7.1%</td></tr>
+          <tr data-flow="operating&gt;software"><td>Operating costs</td><td>Software</td><td class="num">23,000</td><td class="num">4.8%</td></tr>
+          <tr data-flow="operating&gt;equipment"><td>Operating costs</td><td>Equipment</td><td class="num">15,000</td><td class="num">3.1%</td></tr>
+          <tr data-flow="operating&gt;marketing"><td>Operating costs</td><td>Marketing</td><td class="num">12,000</td><td class="num">2.5%</td></tr>
+          <tr data-flow="operating&gt;other-operating"><td>Operating costs</td><td>Other operating</td><td class="num">9,000</td><td class="num">1.9%</td></tr>
+          <tr data-flow="tax&gt;tax-held"><td>Tax set aside</td><td>Held for tax</td><td class="num">52,000</td><td class="num">10.8%</td></tr>
+          <tr data-flow="reserves&gt;reserve-held"><td>Reserves</td><td>Held in reserve</td><td class="num">40,000</td><td class="num">8.3%</td></tr>
+          <tr class="sub"><th scope="row" colspan="2">All pools to uses</th><td class="num" data-figure="total">480,000</td><td class="num">100.0%</td></tr>
+        </tbody>
+      </table></div>
+      <h2>Bars</h2>
+      <div class="tablewrap"><table class="ledger">
+        <thead><tr><th scope="col">Bar</th><th scope="col" class="num">Amount ($)</th><th scope="col" class="num">Share of total</th></tr></thead>
+        <tbody>
+          <tr class="grp"><th colspan="3" scope="rowgroup">Sources</th></tr>
+          <tr data-node="projects"><td>Client projects</td><td class="num">312,000</td><td class="num">65.0%</td></tr>
+          <tr data-node="retainers"><td>Retainers</td><td class="num">118,000</td><td class="num">24.6%</td></tr>
+          <tr data-node="workshops"><td>Workshops</td><td class="num">36,000</td><td class="num">7.5%</td></tr>
+          <tr data-node="other-income"><td>Other income</td><td class="num">14,000</td><td class="num">2.9%</td></tr>
+          <tr class="sub"><th scope="row">All sources</th><td class="num" data-figure="total">480,000</td><td class="num">100.0%</td></tr>
+        </tbody>
+        <tbody>
+          <tr class="grp"><th colspan="3" scope="rowgroup">Pools</th></tr>
+          <tr data-node="payroll"><td>Payroll</td><td class="num">252,000</td><td class="num">52.5%</td></tr>
+          <tr data-node="operating"><td>Operating costs</td><td class="num">136,000</td><td class="num">28.3%</td></tr>
+          <tr data-node="tax"><td>Tax set aside</td><td class="num">52,000</td><td class="num">10.8%</td></tr>
+          <tr data-node="reserves"><td>Reserves</td><td class="num">40,000</td><td class="num">8.3%</td></tr>
+          <tr class="sub"><th scope="row">All pools</th><td class="num" data-figure="total">480,000</td><td class="num">100.0%</td></tr>
+        </tbody>
+        <tbody>
+          <tr class="grp"><th colspan="3" scope="rowgroup">Uses</th></tr>
+          <tr data-node="salaries"><td>Salaries</td><td class="num">206,000</td><td class="num">42.9%</td></tr>
+          <tr data-node="benefits"><td>Staff benefits</td><td class="num">46,000</td><td class="num">9.6%</td></tr>
+          <tr data-node="rent"><td>Rent and utilities</td><td class="num">43,000</td><td class="num">9.0%</td></tr>
+          <tr data-node="contractors"><td>Contractors</td><td class="num">34,000</td><td class="num">7.1%</td></tr>
+          <tr data-node="software"><td>Software</td><td class="num">23,000</td><td class="num">4.8%</td></tr>
+          <tr data-node="equipment"><td>Equipment</td><td class="num">15,000</td><td class="num">3.1%</td></tr>
+          <tr data-node="marketing"><td>Marketing</td><td class="num">12,000</td><td class="num">2.5%</td></tr>
+          <tr data-node="other-operating"><td>Other operating</td><td class="num">9,000</td><td class="num">1.9%</td></tr>
+          <tr data-node="tax-held"><td>Held for tax</td><td class="num">52,000</td><td class="num">10.8%</td></tr>
+          <tr data-node="reserve-held"><td>Held in reserve</td><td class="num">40,000</td><td class="num">8.3%</td></tr>
+          <tr class="sub"><th scope="row">All uses</th><td class="num" data-figure="total">480,000</td><td class="num">100.0%</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout"><b>Note</b><p>Shares are rounded to one decimal place, with halves rounded up, so a column of shares can add to 99.9% or 100.1%. The amounts add exactly.</p></div>
+    </section>
+
+    <section class="page" id="how-to-read" data-title="How to read this" data-group="Reference">
+      <p class="where">Reference</p>
+      <h1>How to read this report</h1>
+      <p class="lede">The report follows one quarter's receipts from where they came from to where they ended up. Nothing is counted twice, so each stage holds the same $480,000.</p>
+      <h2>Reading the flow diagram</h2>
+      <ol class="steps">
+        <li><h3>Start at the left</h3><p>The first column lists the sources of money. The height of each bar is the amount received from that source.</p></li>
+        <li><h3>Follow a band</h3><p>A band joins two bars. Its thickness is the amount that moved between them, on the same scale as the bars.</p></li>
+        <li><h3>Check a column</h3><p>The bars in a column add up to the heading above it. All three headings read 480,000, because the diagram shows the same money at three stages.</p></li>
+        <li><h3>Tell spent from kept</h3><p>Solid bands are money spent, on payroll or on operating costs. Striped bands are money kept, for tax or in reserve. A band takes the colour of its pool. Every bar is labelled with its name and amount, so the fill is a second cue and never the only one.</p></li>
+        <li><h3>Read an exact amount</h3><p>Point at, tap or Tab to a band or a bar. The line above the diagram states it in words, with its share of the total. Inside the diagram the arrow keys move between bars and bands, and Enter keeps one selected. The <a href="#ledger">Ledger</a> lists the same values as tables.</p></li>
+      </ol>
+      <p>On a narrow screen the diagram is drawn as two halves, sources to pools and then pools to uses. The pools appear in both.</p>
+      <h2>What the terms mean</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Term</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Received</th><td>Money that reached the studio's bank account in the quarter, counted on the day it arrived.</td></tr>
+          <tr><th scope="row">Sources</th><td>Where the money came from. Client projects are fees for project work. Retainers are monthly fees under a standing agreement. Workshops are fees for training days. Other income is licence fees, a small grant and bank interest.</td></tr>
+          <tr><th scope="row">Pools</th><td>Where the studio put each receipt when it arrived: payroll, operating costs, a separate account for tax, or reserves.</td></tr>
+          <tr><th scope="row">Uses</th><td>Where the money was at the end of the quarter: paid out under one of eight headings, or still held in the tax or reserve account.</td></tr>
+          <tr><th scope="row">Staff benefits</th><td>Pension contributions, health cover and the employer's payroll costs for the twelve staff.</td></tr>
+          <tr><th scope="row">Contractors</th><td>Freelance specialists hired for a single project.</td></tr>
+          <tr><th scope="row">Other operating</th><td>Insurance, bank charges, professional fees, travel and office supplies. No single item in it is above $3,000.</td></tr>
+          <tr><th scope="row">Tax set aside</th><td>Money moved to a separate account towards the year's tax bill. The amount is the studio's own estimate, not a calculation of tax owed.</td></tr>
+          <tr><th scope="row">Held in reserve</th><td>What was left after payroll, operating costs and the tax set aside. It was added to savings.</td></tr>
+          <tr><th scope="row">Share of total</th><td>An amount divided by the $480,000 received, shown to one decimal place.</td></tr>
+        </tbody>
+      </table></div>
+      <h2>What is left out</h2>
+      <ul>
+        <li>Invoices sent but not yet paid. Money is counted when it arrives, not when it is billed.</li>
+        <li>Sales tax collected on invoices and passed on. Receipts are shown without it.</li>
+        <li>Loans, money put in by the owners and money taken out by them. There were none in either quarter.</li>
+        <li>Bank balances at the start and end of the quarter. This is a report of movement, not of what the studio holds.</li>
+      </ul>
+      <p>In a quarter where the studio spent more than it received, the difference would appear on the left as a source called Drawn from reserves, so the columns would still add up.</p>
+      <h2>The period</h2>
+      <p>Q3 is July to September. It is a complete quarter: all three months are closed. The baseline is Q2, April to June, also complete and counted the same way. A payment belongs to the quarter in which the money left the account.</p>
+      <h2>About this example</h2>
+      <div class="callout"><b>Note</b><p>The studio is an invented twelve-person design studio, and every name and figure here is made up. The page is an illustration of how a cash-flow report can be laid out. It is not financial or tax advice.</p></div>
+    </section>
+
+    <nav class="pager" aria-label="Previous and next section">
+      <a id="prev" href="#">&larr; Previous</a>
+      <span id="count"></span>
+      <a id="next" href="#">Next &rarr;</a>
+    </nav>
+  </main>
+</div>
+
+<script>
+"use strict";
+(function () {
+  const root = document.documentElement;
+  const pages = Array.from(document.querySelectorAll("section.page"));
+  const nav = document.getElementById("nav");
+  const picker = document.getElementById("picker");
+  const main = document.getElementById("content");
+  const baseTitle = document.title;
+  if (!pages.length) return;
+
+  // Build the rail menu and the phone picker from the sections themselves.
+  let lastGroup = null, optgroup = null;
+  for (const page of pages) {
+    const group = page.dataset.group || "";
+    if (group !== lastGroup) {
+      if (group) {
+        const heading = document.createElement("p");
+        heading.className = "group";
+        heading.textContent = group;
+        nav.append(heading);
+        optgroup = document.createElement("optgroup");
+        optgroup.label = group;
+        picker.append(optgroup);
+      } else { optgroup = null; }
+      lastGroup = group;
+    }
+    const link = document.createElement("a");
+    link.href = "#" + page.id;
+    link.textContent = page.dataset.title || page.id;
+    nav.append(link);
+    (optgroup || picker).append(new Option(page.dataset.title || page.id, page.id));
+  }
+
+  function currentIndex() {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const page = target ? target.closest("section.page") : null;
+    return { index: Math.max(0, pages.indexOf(page)), target: target && target !== page ? target : null };
+  }
+
+  function show(moveFocus) {
+    const { index, target } = currentIndex();
+    pages.forEach((page, i) => { page.hidden = i !== index; });
+    const page = pages[index];
+    for (const link of nav.querySelectorAll("a")) {
+      if (link.hash === "#" + page.id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    picker.value = page.id;
+    document.title = (page.dataset.title || page.id) + " · " + baseTitle;
+    document.getElementById("count").textContent = (index + 1) + " of " + pages.length;
+    document.getElementById("meter-fill").style.width = ((index + 1) / pages.length * 100) + "%";
+    const prev = document.getElementById("prev"), next = document.getElementById("next");
+    prev.hidden = index === 0;
+    next.hidden = index === pages.length - 1;
+    if (index > 0) prev.href = "#" + pages[index - 1].id;
+    if (index < pages.length - 1) next.href = "#" + pages[index + 1].id;
+    if (target) target.scrollIntoView();
+    else { window.scrollTo(0, 0); if (moveFocus) main.focus({ preventScroll: true }); }
+  }
+
+  function step(delta) {
+    const next = pages[currentIndex().index + delta];
+    if (next) location.hash = next.id;
+  }
+
+  window.addEventListener("hashchange", () => show(true));
+  picker.addEventListener("change", () => { location.hash = picker.value; });
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest("input, select, textarea, summary, [contenteditable]")) return;
+    if (event.key === "ArrowRight") step(1);
+    else if (event.key === "ArrowLeft") step(-1);
+    else if (event.key === "Escape" && root.dataset.mode === "present") togglePresent();
+  });
+
+  // Present mode: hides the menu and enlarges the type. Arrow keys still move between sections.
+  const presentButton = document.getElementById("btn-present");
+  function togglePresent() {
+    const on = root.dataset.mode !== "present";
+    if (on) root.dataset.mode = "present"; else delete root.dataset.mode;
+    presentButton.setAttribute("aria-pressed", String(on));
+  }
+  presentButton.addEventListener("click", togglePresent);
+
+  // Theme: follows the device until the reader picks one. The choice is kept in this browser only.
+  const themeButton = document.getElementById("btn-theme");
+  const themes = ["auto", "light", "dark"];
+  function applyTheme(name) {
+    if (name === "auto") delete root.dataset.theme; else root.dataset.theme = name;
+    themeButton.textContent = "Theme: " + name;
+  }
+  // An author can force a theme by writing data-theme="light" or "dark" on the <html> tag.
+  let saved = root.dataset.theme || "auto";
+  try { saved = localStorage.getItem("page-theme") || saved; } catch (error) { /* storage can be blocked */ }
+  applyTheme(themes.includes(saved) ? saved : "auto");
+  themeButton.addEventListener("click", () => {
+    const name = themes[(themes.indexOf(root.dataset.theme || "auto") + 1) % themes.length];
+    applyTheme(name);
+    try { localStorage.setItem("page-theme", name); } catch (error) { /* keep working without it */ }
+  });
+
+  // Copy buttons: copy the text of the block they sit on.
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-copy]");
+    if (!button) return;
+    const text = button.closest(".cmd").querySelector("pre").textContent;
+    const done = () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy"; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+  });
+
+  show(false);
+})();
+</script>
+
+<script>
+"use strict";
+// Report script: the data, the checks on it, and the flow diagram. Every figure is invented.
+(function () {
+  const root = document.documentElement;
+
+  // ---- Data, in dollars. Expected totals, so a reviewer can re-add them. ----
+  //   Sources:  312,000 + 118,000 + 36,000 + 14,000 = 480,000
+  //   Pools:    252,000 + 136,000 + 52,000 + 40,000 = 480,000
+  //   Uses:     206,000 + 46,000 + 43,000 + 34,000 + 23,000 + 15,000 + 12,000 + 9,000 + 52,000 + 40,000 = 480,000
+  //   Previous quarter, by use:
+  //             201,000 + 43,000 + 43,000 + 27,000 + 22,000 + 20,000 + 11,000 + 8,000 + 47,000 + 30,000 = 452,000
+  const EXPECTED_TOTAL = 480000;
+  const EXPECTED_PREVIOUS = 452000;
+  const STAGES = ["Sources", "Pools", "Uses"];
+  // Bars. The order within a stage is the order drawn, top to bottom. "family" names a pool's fill,
+  // "short" is a label for a narrow screen, and "previous" is the previous quarter's amount.
+  const NODES = [
+    { id: "projects", stage: 0, name: "Client projects", short: "Projects" },
+    { id: "retainers", stage: 0, name: "Retainers" },
+    { id: "workshops", stage: 0, name: "Workshops" },
+    { id: "other-income", stage: 0, name: "Other income" },
+    { id: "payroll", stage: 1, name: "Payroll", family: "pay" },
+    { id: "operating", stage: 1, name: "Operating costs", short: "Operating", family: "op" },
+    { id: "tax", stage: 1, name: "Tax set aside", family: "tax" },
+    { id: "reserves", stage: 1, name: "Reserves", family: "res" },
+    { id: "salaries", stage: 2, name: "Salaries", previous: 201000 },
+    { id: "benefits", stage: 2, name: "Staff benefits", previous: 43000 },
+    { id: "rent", stage: 2, name: "Rent and utilities", short: "Rent, utilities", previous: 43000 },
+    { id: "contractors", stage: 2, name: "Contractors", previous: 27000 },
+    { id: "software", stage: 2, name: "Software", previous: 22000 },
+    { id: "equipment", stage: 2, name: "Equipment", previous: 20000 },
+    { id: "marketing", stage: 2, name: "Marketing", previous: 11000 },
+    { id: "other-operating", stage: 2, name: "Other operating", previous: 8000 },
+    { id: "tax-held", stage: 2, name: "Held for tax", previous: 47000 },
+    { id: "reserve-held", stage: 2, name: "Held in reserve", previous: 30000 }
+  ];
+  // Bands: from, to, amount. A band joins a bar to one in the next stage.
+  const FLOWS = [
+    ["projects", "payroll", 186000], ["projects", "operating", 70000], ["projects", "tax", 34000], ["projects", "reserves", 22000],
+    ["retainers", "payroll", 66000], ["retainers", "operating", 40000], ["retainers", "tax", 12000],
+    ["workshops", "operating", 26000], ["workshops", "tax", 6000], ["workshops", "reserves", 4000],
+    ["other-income", "reserves", 14000],
+    ["payroll", "salaries", 206000], ["payroll", "benefits", 46000],
+    ["operating", "rent", 43000], ["operating", "contractors", 34000], ["operating", "software", 23000],
+    ["operating", "equipment", 15000], ["operating", "marketing", 12000], ["operating", "other-operating", 9000],
+    ["tax", "tax-held", 52000], ["reserves", "reserve-held", 40000]
+  ];
+  // The "money kept" families are striped. The number is the angle of the stripes, so the two differ in direction too.
+  const STRIPED = { tax: 45, res: -45 };
+
+  // ---- Derived values ----
+  const problems = [];
+  const nodes = NODES.map((node, index) => Object.assign({ index, ins: [], outs: [] }, node));
+  const nodeById = new Map(nodes.map(node => [node.id, node]));
+  const flows = [];
+  for (const [from, to, amount] of FLOWS) {
+    const flow = { id: from + ">" + to, from: nodeById.get(from), to: nodeById.get(to), amount };
+    if (!flow.from || !flow.to || flow.to.stage !== flow.from.stage + 1) { problems.push("The band " + flow.id + " does not join two neighbouring stages."); continue; }
+    flow.from.outs.push(flow);
+    flow.to.ins.push(flow);
+    flows.push(flow);
+  }
+  const flowById = new Map(flows.map(flow => [flow.id, flow]));
+  const sum = list => list.reduce((total, flow) => total + flow.amount, 0);
+  for (const node of nodes) {
+    // Bands leave a bar in the order of their targets and arrive in the order of their sources,
+    // so two bands that share a bar never cross. Crossings are left only between bands from different bars.
+    node.outs.sort((a, b) => a.to.index - b.to.index);
+    node.ins.sort((a, b) => a.from.index - b.from.index);
+    node.value = Math.max(sum(node.ins), sum(node.outs));
+  }
+  for (const flow of flows) flow.family = flow.from.family || flow.to.family;                        // a band takes its pool's fill
+  for (const node of nodes) if (!node.family && node.ins.length) node.family = node.ins[0].family;   // and so does a use
+  const stageNodes = STAGES.map((name, stage) => nodes.filter(node => node.stage === stage));
+  const stageTotals = stageNodes.map(list => list.reduce((total, node) => total + node.value, 0));
+  const total = stageTotals[0];
+  const previous = nodes.reduce((sumSoFar, node) => sumSoFar + (node.previous || 0), 0);
+
+  const fmt = value => value.toLocaleString("en-US");
+  const money = value => "$" + fmt(value);
+  const share = value => (Math.round(value * 1000 / total) / 10).toFixed(1) + "%";   // one decimal place, halves rounded up
+  const signed = value => value === 0 ? "0" : (value > 0 ? "+" : "−") + fmt(Math.abs(value));
+
+  // ---- Checks. Every stage holds the same total, each pool passes on what it receives,
+  //      and the numbers written in the page agree with the data above. A failure is logged and shown. ----
+  stageTotals.forEach((value, stage) => {
+    if (value !== EXPECTED_TOTAL) problems.push(STAGES[stage] + " add up to " + fmt(value) + ", not " + fmt(EXPECTED_TOTAL) + ".");
+  });
+  for (const node of nodes) {
+    if (node.ins.length && node.outs.length && sum(node.ins) !== sum(node.outs)) problems.push(node.name + " receives " + fmt(sum(node.ins)) + " but passes on " + fmt(sum(node.outs)) + ".");
+  }
+  if (previous !== EXPECTED_PREVIOUS) problems.push("The previous quarter adds up to " + fmt(previous) + ", not " + fmt(EXPECTED_PREVIOUS) + ".");
+
+  const valueOf = id => nodeById.get(id).value;
+  const previousOf = family => nodes.reduce((sumSoFar, node) => sumSoFar + (node.family === family && node.previous || 0), 0);
+  const figures = {
+    "total": fmt(total), "previous": fmt(previous), "change": signed(total - previous),
+    "payroll": fmt(valueOf("payroll")), "payroll-previous": fmt(previousOf("pay")),
+    "operating": fmt(valueOf("operating")), "operating-previous": fmt(previousOf("op")),
+    "kept": fmt(valueOf("tax") + valueOf("reserves")), "kept-previous": fmt(previousOf("tax") + previousOf("res"))
+  };
+  function expect(element, text, what) {
+    if (!element || element.textContent.trim() !== text) problems.push(what + " should read " + text + ".");
+  }
+  for (const element of document.querySelectorAll("[data-figure]")) expect(element, figures[element.dataset.figure], "The figure \"" + element.dataset.figure + "\"");
+  const flowRows = document.querySelectorAll("tr[data-flow]");
+  if (flowRows.length !== flows.length) problems.push("The ledger lists " + flowRows.length + " bands, not " + flows.length + ".");
+  for (const row of flowRows) {
+    const flow = flowById.get(row.dataset.flow);
+    if (!flow) { problems.push("The ledger row " + row.dataset.flow + " is not in the data."); continue; }
+    expect(row.cells[0], flow.from.name, "The ledger source for " + flow.id);
+    expect(row.cells[1], flow.to.name, "The ledger target for " + flow.id);
+    expect(row.cells[2], fmt(flow.amount), "The ledger amount for " + flow.id);
+    expect(row.cells[3], share(flow.amount), "The ledger share for " + flow.id);
+  }
+  const nodeRows = document.querySelectorAll("tr[data-node]");
+  if (nodeRows.length !== nodes.length) problems.push("The ledger lists " + nodeRows.length + " bars, not " + nodes.length + ".");
+  for (const row of nodeRows) {
+    const node = nodeById.get(row.dataset.node);
+    if (!node) { problems.push("The ledger row " + row.dataset.node + " is not in the data."); continue; }
+    expect(row.cells[0], node.name, "The ledger name for " + node.id);
+    expect(row.cells[1], fmt(node.value), "The ledger amount for " + node.id);
+    expect(row.cells[2], share(node.value), "The ledger share for " + node.id);
+  }
+  for (const row of document.querySelectorAll("li[data-use]")) {
+    const node = nodeById.get(row.dataset.use);
+    if (!node) { problems.push("The breakdown row " + row.dataset.use + " is not in the data."); continue; }
+    expect(row.querySelector(".q-now"), fmt(node.value), "The breakdown amount for " + node.id);
+    expect(row.querySelector(".q-prev"), fmt(node.previous), "The breakdown previous amount for " + node.id);
+    expect(row.querySelector(".q-change"), signed(node.value - node.previous), "The breakdown change for " + node.id);
+  }
+  if (problems.length) {
+    for (const problem of problems) console.error("Cash flow check: " + problem);
+    const warning = document.getElementById("data-warning");
+    if (warning) {
+      warning.querySelector("p").textContent = "The numbers on this page do not agree with its data. " + problems.join(" ");
+      warning.hidden = false;
+    }
+  }
+
+  // ---- Flow diagram ----
+  const host = document.getElementById("flow-chart");
+  const readout = document.getElementById("flow-readout");
+  const says = document.getElementById("flow-says");
+  const clearButton = document.getElementById("flow-clear");
+  if (!host || !total) return;
+  const IDLE = "Point at, tap or Tab to a band or a bar to read its amount here. Inside the diagram the arrow keys move between bars and bands, and Enter keeps one selected.";
+
+  // The SVG namespace is read from a parsed element, so this file contains no web address at all.
+  const probe = document.createElement("div");
+  probe.innerHTML = "<svg></svg>";
+  const SVG_NS = probe.firstChild.namespaceURI;
+  function svg(name, attributes, text) {
+    const element = document.createElementNS(SVG_NS, name);
+    for (const key in attributes) element.setAttribute(key, attributes[key]);
+    if (text != null) element.textContent = text;
+    return element;
+  }
+  // Label widths are measured, so the margins fit the names whatever they are.
+  const pen = document.createElement("canvas").getContext("2d");
+  function textWidth(text, weight, size, family) {
+    if (!pen) return text.length * size * 0.58;
+    pen.font = weight + " " + size + "px " + family;
+    return pen.measureText(text).width;
+  }
+  const round = value => Math.round(value * 10) / 10;
+  const listOf = items => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+  const flowSentence = flow => flow.from.name + " to " + flow.to.name + ": " + money(flow.amount) + ", " + share(flow.amount) + " of the total.";
+  function nodeSentence(node) {
+    let text = node.name + ": " + money(node.value) + ", " + share(node.value) + " of the total.";
+    if (node.ins.length) text += " In from " + listOf(node.ins.map(flow => flow.from.name + " " + money(flow.amount))) + ".";
+    if (node.outs.length) text += " Out to " + listOf(node.outs.map(flow => flow.to.name + " " + money(flow.amount))) + ".";
+    return text;
+  }
+  const sentence = id => flowById.has(id) ? flowSentence(flowById.get(id)) : nodeSentence(nodeById.get(id));
+
+  // Draws the listed stages as one SVG: all three on a wide column, two at a time on a narrow one.
+  // Returns null when the bands would be shorter than minLink, so the caller can try another layout.
+  let drawings = 0;
+  function draw(stageList, width, minLink, useShort) {
+    const wide = stageList.length > 2, last = stageList.length - 1;
+    const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    const family = getComputedStyle(document.body).fontFamily;
+    const nameSize = rem * (wide ? 0.86 : 0.78), amountSize = rem * (wide ? 0.82 : 0.74), lineGap = 4, gap = 8;
+    const twoLines = nameSize + lineGap + amountSize;
+    const label = node => useShort && node.short || node.name;
+
+    // Columns. The first is labelled in a left margin and the last in a right margin.
+    // A middle column is drawn as boxes wide enough to hold their own labels, so no label sits on a band.
+    const columns = stageList.map((stage, c) => {
+      const list = stageNodes[stage];
+      const nameWidth = Math.max(...list.map(node => textWidth(label(node), 650, nameSize, family)));
+      const amountWidth = Math.max(...list.map(node => textWidth(fmt(node.value), 400, amountSize, family)));
+      const mode = c === 0 ? "left" : c < last ? "box" : wide ? "row" : "right";
+      const margin = mode === "box" ? 0 : mode === "row" ? nameWidth + amountWidth + 16 + gap : Math.max(nameWidth, amountWidth) + gap + 2;
+      const barWidth = mode === "box" ? Math.max(nameWidth, amountWidth) + 26 : wide ? 14 : 12;
+      return { stage, list, mode, margin, barWidth, sum: stageTotals[stage] };
+    });
+    const linkWidth = (width - columns.reduce((used, column) => used + column.margin + column.barWidth, 0)) / last;
+    if (linkWidth < minLink) return null;
+
+    // One vertical scale for every bar and band. It grows until the smallest box can hold its two-line label.
+    let scale = (wide ? 430 : 300) / total;
+    for (const column of columns) {
+      if (column.mode === "box") scale = Math.max(scale, (twoLines + 6) / Math.min(...column.list.map(node => node.value)));
+    }
+    // Padding: enough between neighbours for their labels. Then every column is stretched to the same height.
+    let height = 0;
+    for (const column of columns) {
+      const labelHeight = column.mode === "row" ? nameSize + 3 : twoLines;
+      let pad = column.mode === "box" ? 12 : 14;
+      for (let i = 1; i < column.list.length; i++) pad = Math.max(pad, labelHeight + 4 - (column.list[i - 1].value + column.list[i].value) * scale / 2);
+      height = Math.max(height, column.sum * scale + pad * (column.list.length - 1));
+    }
+    const top = nameSize + 14;
+    const place = new Map();
+    let x = 0;
+    for (const column of columns) {
+      if (column.mode === "left") x += column.margin;
+      const pad = column.list.length > 1 ? (height - column.sum * scale) / (column.list.length - 1) : 0;
+      let y = top;
+      for (const node of column.list) {
+        place.set(node, { x, y, w: column.barWidth, h: node.value * scale });
+        y += node.value * scale + pad;
+      }
+      column.x = x;
+      x += column.barWidth + linkWidth;
+    }
+
+    const tag = "f" + (++drawings);
+    const stageNames = columns.map(column => STAGES[column.stage].toLowerCase()).join(" to ");
+    const chart = svg("svg", {
+      class: "sk-chart", viewBox: "0 0 " + round(width) + " " + round(top + height + 4), role: "group",
+      "aria-label": "Flow diagram, " + stageNames + ". Each column adds up to " + fmt(total) + " dollars. The arrow keys move between the bars and bands. The Ledger lists every value."
+    });
+    chart.append(svg("title", {}, "Cash flow, " + stageNames));
+    const defs = svg("defs", {});
+    for (const name in STRIPED) {
+      const pattern = svg("pattern", { id: "pt-" + name + "-" + tag, patternUnits: "userSpaceOnUse", width: 9, height: 9, patternTransform: "rotate(" + STRIPED[name] + ")" });
+      pattern.append(svg("rect", { class: "pt-" + name + "-base", width: 9, height: 9 }), svg("rect", { class: "pt-" + name + "-line", width: 4, height: 9 }));
+      defs.append(pattern);
+    }
+    chart.append(defs);
+
+    // Column headings carry the stage totals, so the reader can see that they agree.
+    columns.forEach((column, c) => {
+      const at = c === 0 ? 0 : c === last ? width : column.x + column.barWidth / 2;
+      chart.append(svg("text", { class: "sk-head", x: round(at), y: round(nameSize), "text-anchor": c === 0 ? "start" : c === last ? "end" : "middle", "font-size": round(nameSize) }, STAGES[column.stage] + ": " + fmt(column.sum)));
+    });
+
+    // Bands. Each starts where the previous band on the same bar ended, so the bands on a bar stack to its height.
+    const ends = new Map();
+    for (let c = 0; c < last; c++) {
+      for (const node of columns[c].list) {
+        let y = place.get(node).y;
+        for (const flow of node.outs) { ends.set(flow, { y0: y }); y += flow.amount * scale; }
+      }
+      for (const node of columns[c + 1].list) {
+        let y = place.get(node).y;
+        for (const flow of node.ins) { if (ends.has(flow)) ends.get(flow).y1 = y; y += flow.amount * scale; }
+      }
+    }
+    const linkOf = new Map(), nodeOf = new Map();
+    for (const [flow, end] of ends) {
+      const a = place.get(flow.from), b = place.get(flow.to), h = flow.amount * scale;
+      const x0 = round(a.x + a.w), x1 = round(b.x), xm = round((a.x + a.w + b.x) / 2);
+      const y0 = round(end.y0), y1 = round(end.y1), y0b = round(end.y0 + h), y1b = round(end.y1 + h);
+      const group = svg("g", { class: "sk-mark sk-link fam-" + flow.family, "data-id": flow.id, tabindex: -1, role: "img", "aria-label": flowSentence(flow) });
+      const band = svg("path", { class: "sk-band", d: `M${x0} ${y0}C${xm} ${y0} ${xm} ${y1} ${x1} ${y1}V${y1b}C${xm} ${y1b} ${xm} ${y0b} ${x0} ${y0b}Z` });
+      if (flow.family in STRIPED) band.setAttribute("fill", "url(#pt-" + flow.family + "-" + tag + ")");
+      group.append(band);
+      if (h < 18) {
+        // A thin band gets a wider invisible target, so it can still be pointed at or tapped.
+        const m0 = round(end.y0 + h / 2), m1 = round(end.y1 + h / 2);
+        group.append(svg("path", { class: "sk-hit", "stroke-width": 18, d: `M${x0} ${m0}C${xm} ${m0} ${xm} ${m1} ${x1} ${m1}` }));
+      }
+      linkOf.set(flow, group);
+    }
+    // Thick bands are drawn first and thin ones last, so a thin band is never hidden where two cross.
+    for (const flow of Array.from(ends.keys()).sort((a, b) => b.amount - a.amount)) chart.append(linkOf.get(flow));
+
+    // Bars, each labelled with its name and amount.
+    for (const column of columns) {
+      for (const node of column.list) {
+        const p = place.get(node), middle = p.y + p.h / 2, mode = column.mode;
+        const group = svg("g", { class: "sk-mark sk-node", "data-id": node.id, tabindex: -1, role: "img", "aria-label": nodeSentence(node) });
+        if (mode !== "box") {
+          // An invisible pad over the bar and its label makes a small bar easy to point at or tap.
+          const padHeight = Math.max(p.h, mode === "row" ? nameSize + 3 : twoLines);
+          group.append(svg("rect", { class: "sk-pad", x: round(mode === "left" ? 0 : p.x), y: round(middle - padHeight / 2), width: round(mode === "left" ? p.x + p.w : width - p.x), height: round(padHeight) }));
+        }
+        group.append(svg("rect", { class: mode === "box" ? "sk-box" : "sk-bar", x: round(p.x), y: round(p.y), width: round(p.w), height: round(Math.max(p.h, 1)), rx: mode === "box" ? 3 : 0 }));
+        if (mode === "row") {
+          const baseline = round(middle + nameSize * 0.35);
+          group.append(
+            svg("text", { class: "sk-name", "font-size": round(nameSize), x: round(p.x + p.w + gap), y: baseline }, label(node)),
+            svg("text", { class: "sk-amount", "font-size": round(amountSize), x: round(width), y: baseline, "text-anchor": "end" }, fmt(node.value)));
+        } else {
+          const anchor = mode === "left" ? "end" : mode === "right" ? "start" : "middle";
+          const at = round(mode === "left" ? p.x - gap : mode === "right" ? p.x + p.w + gap : p.x + p.w / 2);
+          const first = middle - twoLines / 2 + nameSize * 0.8;
+          group.append(
+            svg("text", { class: "sk-name", "font-size": round(nameSize), x: at, y: round(first), "text-anchor": anchor }, label(node)),
+            svg("text", { class: "sk-amount", "font-size": round(amountSize), x: at, y: round(first + nameSize * 0.2 + lineGap + amountSize * 0.8), "text-anchor": anchor }, fmt(node.value)));
+        }
+        nodeOf.set(node, group);
+        chart.append(group);
+      }
+    }
+
+    // Reading order for the keyboard: a column's bars, then the bands that leave it.
+    const order = [];
+    columns.forEach((column, c) => {
+      for (const node of column.list) order.push(nodeOf.get(node));
+      if (c < last) for (const node of column.list) for (const flow of node.outs) order.push(linkOf.get(flow));
+    });
+    return { chart, order };
+  }
+
+  // ---- Selection: pointing, keyboard focus and a tap or click all light one flow and write it out in words ----
+  const state = { hover: null, focus: null, pin: null };
+  let marks = [];
+  function related(id) {
+    const ids = new Set([id]);
+    const flow = flowById.get(id);
+    const list = flow ? [flow] : nodeById.get(id).ins.concat(nodeById.get(id).outs);
+    for (const item of list) { ids.add(item.id); ids.add(item.from.id); ids.add(item.to.id); }
+    return ids;
+  }
+  function paint() {
+    const active = state.hover || state.focus || state.pin;
+    const on = active ? related(active) : null;
+    for (const chart of host.children) chart.classList.toggle("has-active", Boolean(active));
+    for (const mark of marks) {
+      mark.classList.toggle("is-on", Boolean(on) && on.has(mark.dataset.id));
+      mark.classList.toggle("is-pinned", mark.dataset.id === state.pin);
+    }
+    const text = active ? sentence(active) : IDLE;
+    if (says.textContent !== text) says.textContent = text;
+    clearButton.hidden = !state.pin;
+  }
+  const currentMark = () => marks.find(mark => mark.getAttribute("tabindex") === "0") || marks[0];
+  const markAt = event => event.target instanceof Element ? event.target.closest(".sk-mark") : null;
+
+  host.addEventListener("pointerover", event => {
+    if (event.pointerType !== "mouse") return;
+    const mark = markAt(event);
+    state.hover = mark ? mark.dataset.id : null;
+    paint();
+  });
+  host.addEventListener("pointerleave", () => { state.hover = null; paint(); });
+  host.addEventListener("focusin", event => {
+    const mark = markAt(event);
+    if (!mark) return;
+    for (const other of marks) other.setAttribute("tabindex", other === mark ? 0 : -1);   // one Tab stop for the whole diagram
+    state.focus = mark.matches(":focus-visible") ? mark.dataset.id : null;
+    paint();
+  });
+  host.addEventListener("focusout", () => { state.focus = null; paint(); });
+  host.addEventListener("click", event => {
+    const mark = markAt(event), id = mark ? mark.dataset.id : null;
+    state.pin = id && id !== state.pin ? id : null;   // a second tap, or a tap on empty space, clears it
+    paint();
+  });
+  host.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const mark = markAt(event);
+    if (!mark) return;
+    const i = marks.indexOf(mark);
+    let next = null;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") next = marks[Math.min(i + 1, marks.length - 1)];
+    else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = marks[Math.max(i - 1, 0)];
+    else if (event.key === "Home") next = marks[0];
+    else if (event.key === "End") next = marks[marks.length - 1];
+    else if (event.key === "Enter" || event.key === " ") { state.pin = state.pin === mark.dataset.id ? null : mark.dataset.id; paint(); }
+    else if (event.key === "Escape" && state.pin) { state.pin = null; paint(); }
+    else return;
+    // Inside the diagram these keys belong to it, so the page does not change screen under the reader.
+    event.preventDefault();
+    event.stopPropagation();
+    if (next) next.focus();
+  });
+  clearButton.addEventListener("click", () => {
+    const byKeyboard = clearButton.matches(":focus-visible");
+    state.pin = null;
+    paint();
+    if (byKeyboard && marks.length) currentMark().focus();
+  });
+
+  // ---- Sizing: the diagram is laid out for the width it has, and again when that width changes ----
+  function render(width) {
+    const focused = host.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    const current = marks.length ? currentMark().dataset.id : null;
+    const narrow = Math.min(width, 600);
+    let drawn = [draw([0, 1, 2], width, 150, false)];
+    if (!drawn[0]) drawn = [draw([0, 1], narrow, 110, false), draw([1, 2], narrow, 110, false)];
+    if (drawn.includes(null)) drawn = [draw([0, 1], Math.max(narrow, 300), -Infinity, true), draw([1, 2], Math.max(narrow, 300), -Infinity, true)];
+    host.replaceChildren(...drawn.map(item => item.chart));
+    host.classList.toggle("is-split", drawn.length > 1);
+    marks = drawn.flatMap(item => item.order);
+    const start = marks.find(mark => mark.dataset.id === (focused || current)) || marks[0];
+    start.setAttribute("tabindex", 0);
+    if (focused) start.focus({ preventScroll: true });
+    paint();
+  }
+  let drawnWidth = 0, printing = false;
+  function fit() {
+    if (printing) return;
+    const width = Math.floor(host.clientWidth);
+    if (width > 0 && width !== drawnWidth) { drawnWidth = width; render(width); }
+  }
+  const mast = document.querySelector(".mast");
+  const noteMast = () => { if (mast) root.style.setProperty("--mast-h", mast.offsetHeight + "px"); };   // where the readout sticks
+  readout.hidden = false;
+  says.textContent = IDLE;
+  if (window.ResizeObserver) {
+    new ResizeObserver(fit).observe(host);
+    if (mast) new ResizeObserver(noteMast).observe(mast);
+  } else {
+    window.addEventListener("resize", () => { fit(); noteMast(); });
+    window.addEventListener("hashchange", () => setTimeout(fit, 0));
+  }
+  // On paper the diagram is drawn once at a fixed width, and the size watcher waits until printing is over.
+  window.addEventListener("beforeprint", () => { printing = true; render(640); });
+  window.addEventListener("afterprint", () => { printing = false; drawnWidth = 0; fit(); });
+  noteMast();
+  fit();
+})();
+</script>
+</body>
+</html>

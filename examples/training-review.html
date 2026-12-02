@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training review, synthetic example</title>
+<!--
+  Example report built on the single-file page shell. No build step, no external requests: open the file in a browser.
+  Everything in it is invented: the client, the coach, the session and every figure.
+  How it works: every <section class="page"> is one screen. The script builds the menu from the
+  sections, shows one at a time and keeps the address bar in step, so a link to "#some-id" opens
+  that screen. Without JavaScript all sections show in order, and printing always shows them all.
+  The tables are written in the page, so they read with the script switched off. The charts are drawn
+  by the script from one data block at the top of it, and the script checks the two against each other.
+-->
+<style>
+/* Tokens. Every colour on the page is one of these, with a light and a dark value. */
+:root {
+  color-scheme: light;
+  --bg: #E7E2D6; --surface: #F3EFE6; --ink: #1F1E1C; --ink-2: #4A4741;
+  --rule: #B7B0A1; --edge: #6B665D; --wash: #D9D3C4; --code-bg: #DCD6C8;
+  --accent: #16555A; --accent-ink: #FFFFFF; --warn: #8A4A14;
+  /* Chart series: each pairs a colour with its own line pattern and marker shape. */
+  --s1: #1F1E1C; --s2: #16555A; --s3: #9A4F12; --hist: #7A756B;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+/* The dark palette is for screens. Print always uses the light one. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1F1E1C; --surface: #2A2927; --ink: #EEECE7; --ink-2: #BDB9B0;
+    --rule: #45433F; --edge: #8A867D; --wash: #34322F; --code-bg: #161514;
+    --accent: #6CC2B2; --accent-ink: #1F1E1C; --warn: #DDA06A;
+    --s1: #EEECE7; --s2: #6CC2B2; --s3: #B06A2E; --hist: #7C7971;
+  }
+}
+
+* { box-sizing: border-box; }
+html { font-size: 17.5px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--sans); }
+h1, h2, h3, p, figure, ul, ol, dl, dd { margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; font-weight: 650; text-wrap: balance; }
+h2 { font-size: 1.4rem; line-height: 1.2; font-weight: 650; }
+h3 { font-size: 1.08rem; line-height: 1.3; font-weight: 650; }
+a { color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.92em; }
+p code, li code, td code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+
+.skip { position: fixed; top: -120px; left: 1rem; z-index: 20; background: var(--surface); color: var(--ink); padding: 0.7rem 1rem; border: 2px solid var(--ink); }
+.skip:focus { top: 1rem; }
+
+/* Masthead: title, data label, the two switches, and a position bar. */
+.mast { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 2px solid var(--ink); }
+.mast-in { max-width: 1320px; margin: auto; padding: 10px clamp(1rem, 3vw, 2.5rem); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.brand { font-weight: 700; margin-right: auto; }
+.badge { font-size: 0.86rem; font-weight: 650; padding: 2px 9px; border: 2px dashed var(--edge); border-radius: 5px; white-space: nowrap; }
+.tools { display: flex; gap: 8px; }
+.tools button { font: 650 0.9rem/1 var(--sans); min-height: 40px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.tools button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.meter { height: 6px; background: var(--wash); }
+.meter span { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* Layout: a menu rail beside one reading column. */
+.layout { max-width: 1320px; margin: auto; display: grid; grid-template-columns: 250px minmax(0, 1fr); }
+.rail { padding: 2rem 1.2rem 2rem clamp(1rem, 3vw, 2.5rem); border-right: 1px solid var(--rule); }
+.rail nav { position: sticky; top: 84px; display: grid; gap: 2px; }
+.rail .group { margin: 1.1rem 0 0.3rem; font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.rail .group:first-child { margin-top: 0; }
+.rail a { display: block; padding: 0.4rem 0.7rem; border-left: 4px solid transparent; color: var(--ink); text-decoration: none; border-radius: 0 5px 5px 0; }
+.rail a:hover { background: var(--wash); }
+.rail a[aria-current="page"] { background: var(--wash); border-left-color: var(--accent); font-weight: 700; }
+.mobile-nav { display: none; }
+main { min-width: 0; padding: clamp(1.4rem, 3vw, 2.8rem) clamp(1rem, 4vw, 3.5rem) 3rem; }
+main:focus { outline: none; }
+.page { display: grid; gap: 1.3rem; align-content: start; }
+.page > * { min-width: 0; }
+/* A link to a screen always lands at the top of the window. A link to an id inside one clears the sticky top bar. */
+.page { scroll-margin-top: 100vh; }
+.page [id] { scroll-margin-top: 7rem; }
+.where { font-size: 0.92rem; font-weight: 650; color: var(--ink-2); }
+.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 62ch; }
+.page p, .page li { max-width: 70ch; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.pager a { font-weight: 650; padding: 0.55rem 0.2rem; min-height: 44px; display: inline-flex; align-items: center; }
+.pager span { font-size: 0.92rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Components. */
+.panel { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 1.1rem 1.2rem; display: grid; gap: 0.7rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kpi { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.9rem 1rem; }
+.kpi .label { font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+.kpi .value { font-size: 2rem; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .base { font-size: 0.9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Callouts: the word names the kind and each kind has its own border shape. */
+.callout { border: 2px solid var(--edge); border-radius: 8px; padding: 0.8rem 1rem; display: grid; gap: 0.3rem; background: var(--surface); }
+.callout > b:first-child { font-size: 0.9rem; }
+.callout.check { border-style: double; border-width: 5px; }
+.callout.risk { border-style: dashed; border-color: var(--warn); }
+.callout.risk > b:first-child { color: var(--warn); }
+.steps { list-style: none; padding: 0; counter-reset: step; display: grid; }
+.steps > li { counter-increment: step; position: relative; padding: 0.85rem 0 0.85rem 3rem; border-bottom: 1px solid var(--rule); display: grid; gap: 0.3rem; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.8rem; width: 2rem; height: 2rem; display: grid; place-content: center; border: 2px solid var(--ink); border-radius: 50%; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); }
+thead th { border-bottom: 2px solid var(--ink); font-size: 0.88rem; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cmd { border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--code-bg); }
+.cmd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 6px 4px 12px; background: var(--surface); border-bottom: 2px solid var(--ink); font-size: 0.88rem; font-weight: 650; }
+.cmd-head button { font: 650 0.86rem/1 var(--sans); min-height: 34px; padding: 4px 14px; border: 2px solid var(--ink); border-radius: 6px; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.cmd pre { margin: 0; padding: 0.8rem 1rem; overflow-x: auto; line-height: 1.5; white-space: pre; }
+.cmd pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; } /* for prose, such as a request to paste into chat */
+details.reveal { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 8px; padding: 0.7rem 1rem; }
+details.reveal summary { cursor: pointer; font-weight: 650; min-height: 30px; }
+details.reveal > *:not(summary) { margin-top: 0.6rem; }
+figure { display: grid; gap: 0.5rem; }
+figcaption { font-size: 0.92rem; color: var(--ink-2); max-width: 70ch; }
+svg text { font-family: var(--sans); fill: var(--ink); }
+
+/* Report additions. Headline tiles line their numbers up when a label wraps; tables gain a total row,
+   a two-row header and a marked row; charts gain their marks and a key. No new colours. */
+.kpi { display: flex; flex-direction: column; }
+.kpi .value { margin-top: auto; }
+.kpi .unit { font-size: 1rem; color: var(--ink-2); }
+thead th[colspan] { border-bottom: 1px solid var(--rule); }
+thead th[rowspan] { vertical-align: bottom; }
+.nw { white-space: nowrap; }
+tfoot th, tfoot td { border-top: 2px solid var(--ink); border-bottom: 0; font-weight: 650; }
+th.plain { font-weight: 400; }
+tr.this th, tr.this td { font-weight: 650; }
+td.none, span.none { color: var(--ink-2); font-style: italic; }
+.pairs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1.6rem 1.4rem; }
+.key { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; font-size: 0.92rem; }
+.key li { display: inline-flex; align-items: center; gap: 0.45rem; }
+.key svg { width: 1.5rem; height: 1.25rem; flex: none; }
+.numbered { padding: 0; list-style-position: inside; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; font-size: 0.92rem; color: var(--ink-2); }
+.nochart { font-size: 0.92rem; color: var(--ink-2); }
+.mismatch { margin-bottom: 1.3rem; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .b { font-weight: 650; }
+.chart .q { fill: var(--ink-2); }
+.m-guide { stroke: var(--rule); stroke-width: 1; }
+.m-axis { stroke: var(--edge); stroke-width: 1.5; }
+.m-link { stroke: var(--hist); stroke-width: 2.5; stroke-linecap: round; }
+.m-now { fill: var(--s1); }
+.m-was { fill: var(--bg); stroke: var(--s2); stroke-width: 2.5; }
+.m-old { fill: var(--hist); }
+.m-trace { fill: none; stroke: var(--s1); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.m-zone { stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 8 5; }
+.m-set { fill: var(--s2); }
+.m-peak { fill: var(--s3); }
+.m-hatch { stroke: var(--hist); stroke-width: 2; }
+.m-gap { stroke: var(--hist); stroke-width: 1.5; }
+.m-plate { fill: var(--bg); }
+
+/* Present mode: no menu rail, larger type, for a shared screen or a projector. */
+:root[data-mode="present"] { font-size: 21px; }
+:root[data-mode="present"] .rail { display: none; }
+:root[data-mode="present"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+
+@media (max-width: 860px) {
+  .layout { display: block; }
+  .rail { display: none; }
+  .mobile-nav { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--rule); }
+  .mobile-nav label { font-weight: 650; }
+  .mobile-nav select { flex: 1; min-width: 0; min-height: 44px; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--edge); border-radius: 6px; padding: 0.3rem; }
+  #btn-present { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) { .meter span { transition: width 0.2s ease; } }
+@media print {
+  .mast, .rail, .mobile-nav, .pager, .skip, .cmd-head button { display: none !important; }
+  .layout { display: block; }
+  .page { display: grid !important; break-after: page; margin-bottom: 2rem; }
+  body { background: #fff; color: #000; }
+  /* A wide table cannot scroll on paper, so it is set smaller and allowed its full width. */
+  .tablewrap { overflow: visible; }
+  table { font-size: 0.72rem; }
+  th, td { padding: 0.35rem 0.4rem; }
+  .callout, .kpi, .panel p, tr, .steps > li { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+
+<header class="mast">
+  <div class="mast-in">
+    <span class="brand">Training review</span>
+    <span class="badge">Synthetic data</span>
+    <div class="tools">
+      <button type="button" id="btn-present" aria-pressed="false">Present</button>
+      <button type="button" id="btn-theme">Theme: auto</button>
+    </div>
+  </div>
+  <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+</header>
+
+<div class="layout">
+  <aside class="rail"><nav id="nav" aria-label="Sections"></nav></aside>
+  <div class="mobile-nav"><label for="picker">Section</label><select id="picker"></select></div>
+
+  <main id="content" tabindex="-1">
+
+    <!-- One <section class="page"> per screen. data-title names it in the menu; data-group puts it under a heading. -->
+    <section class="page" id="overview" data-title="Overview" data-group="Summary">
+      <p class="where">Training review: Full body A, Thursday 12 March, 18:02 to 18:54. Week 7 of 12.</p>
+      <h1>Did this session move the programme forward?</h1>
+      <p class="lede">Mostly yes. All 18 planned working sets were completed and top load rose 5 lb on two of the six exercises. Volume rose 995 lb, but 800 lb of that is one set that was skipped last time.</p>
+      <div class="kpis">
+        <div class="kpi"><p class="label">Total volume</p><p class="value"><span data-check="volume-5">14,620</span> <span class="unit">lb</span></p><p class="base">was <span data-check="volume-4">13,625</span> lb</p></div>
+        <div class="kpi"><p class="label">Working sets completed</p><p class="value"><span data-check="sets-5">18</span> <span class="unit">of 18</span></p><p class="base">was <span data-check="sets-4">17</span> of 18</p></div>
+        <div class="kpi"><p class="label">Session length</p><p class="value"><span data-check="minutes-5">52</span> <span class="unit">min</span></p><p class="base">was <span data-check="minutes-4">49</span> min</p></div>
+        <div class="kpi"><p class="label">Average heart rate</p><p class="value"><span data-check="avg-5">120</span> <span class="unit">bpm</span></p><p class="base">was <span data-check="avg-4">122</span> bpm</p></div>
+        <div class="kpi"><p class="label">Peak heart rate</p><p class="value"><span data-check="peak-5">152</span> <span class="unit">bpm</span></p><p class="base">was <span data-check="peak-4">150</span> bpm</p></div>
+      </div>
+      <p>Each "was" figure is the previous session of the same type, on Thursday 5 March. Heart rate is in beats a minute (bpm). It is shown as context for the work done, not as a score.</p>
+
+      <h2>Where the 995 lb came from</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Source of the change</th><th scope="col" class="num">Change (lb)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" class="plain">Lat pulldown: the third set, skipped on 5 March and completed on 12 March</th><td class="num" data-check="delta-5">+800</td></tr>
+          <tr><th scope="row" class="plain">The other five exercises together, same number of sets both times</th><td class="num" data-check="delta-others">+195</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Total volume, 13,625 lb to 14,620 lb</th><td class="num" data-check="volume-change">+995</td></tr></tfoot>
+      </table></div>
+
+      <div class="callout"><b>Note</b><p>This page is an invented example. The client, the coach, the session and every figure were made up to show what a training review can look like. Nothing here describes a real person, and nothing here is training or medical advice.</p></div>
+      <p>Next: <a href="#exercises">each exercise</a>, <a href="#heart-rate">heart rate</a>, <a href="#compared">the last six sessions</a>, then the <a href="#coach-note">coach's note</a>.</p>
+    </section>
+
+    <section class="page" id="exercises" data-title="Exercises" data-group="Evidence">
+      <p class="where">Evidence: Full body A, 12 March</p>
+      <h1>What changed in each exercise</h1>
+      <p class="lede">Top load went up 5 lb on back squat and seated row, down 5 lb on overhead press, and stayed the same on the other three. The one large volume change, 800 lb on lat pulldown, is the set that was skipped last time.</p>
+      <figure>
+        <ul class="key">
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><rect x="5" y="3" width="14" height="14" class="m-was"/></svg>Previous session, 5 March</li>
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><circle cx="12" cy="10" r="6" class="m-now"/></svg>This session, 12 March</li>
+        </ul>
+        <div class="chart" id="chart-pairs"><p class="nochart">This chart is drawn by the script in the page. The table below has the same values.</p></div>
+        <figcaption>Each row is one exercise, with the change written beside it. The load scale starts at 50 lb and the volume scale at 1,000 lb, so that a 5 lb change is easy to see. The marks show position on the scale. They are not bars.</figcaption>
+      </figure>
+
+      <h2>Exact values</h2>
+      <div class="tablewrap"><table>
+        <thead>
+          <tr><th scope="col" rowspan="2">Exercise</th><th scope="col" rowspan="2">Planned</th><th scope="colgroup" colspan="3">Load and reps in each working set</th><th scope="colgroup" colspan="3" class="num">Volume (lb)</th></tr>
+          <tr><th scope="col">12 Mar</th><th scope="col">5 Mar</th><th scope="col">Top load</th><th scope="col" class="num">12 Mar</th><th scope="col" class="num">5 Mar</th><th scope="col" class="num">Change</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Back squat</th><td>3 &times; 8</td><td class="nw">135 lb &times; 8, 8, 7</td><td class="nw">130 lb &times; 8, 8, 8</td><td class="nw">+5 lb</td><td class="num" data-check="now-0">3,105</td><td class="num" data-check="was-0">3,120</td><td class="num" data-check="delta-0">-15</td></tr>
+          <tr><th scope="row">Bench press</th><td>3 &times; 8</td><td class="nw">95 lb &times; 8, 8, 8</td><td class="nw">95 lb &times; 8, 8, 7</td><td class="nw">no change</td><td class="num" data-check="now-1">2,280</td><td class="num" data-check="was-1">2,185</td><td class="num" data-check="delta-1">+95</td></tr>
+          <tr><th scope="row">Seated row</th><td>3 &times; 10</td><td class="nw">95 lb &times; 10, 10, 9</td><td class="nw">90 lb &times; 10, 10, 10</td><td class="nw">+5 lb</td><td class="num" data-check="now-2">2,755</td><td class="num" data-check="was-2">2,700</td><td class="num" data-check="delta-2">+55</td></tr>
+          <tr><th scope="row">Deadlift</th><td>3 &times; 8</td><td class="nw">115 lb &times; 8, 8, 8</td><td class="nw">115 lb &times; 8, 8, 8</td><td class="nw">no change</td><td class="num" data-check="now-3">2,760</td><td class="num" data-check="was-3">2,760</td><td class="num" data-check="delta-3">0</td></tr>
+          <tr><th scope="row">Overhead press</th><td>3 &times; 8</td><td class="nw">55 lb &times; 8, 8, 8</td><td class="nw">60 lb &times; 8, 7, 6</td><td class="nw">-5 lb</td><td class="num" data-check="now-4">1,320</td><td class="num" data-check="was-4">1,260</td><td class="num" data-check="delta-4">+60</td></tr>
+          <tr><th scope="row">Lat pulldown</th><td>3 &times; 10</td><td class="nw">80 lb &times; 10, 10, 10</td><td class="nw">80 lb &times; 10, 10<br><span class="none">third set skipped</span></td><td class="nw">no change</td><td class="num" data-check="now-5">2,400</td><td class="num" data-check="was-5">1,600</td><td class="num" data-check="delta-5">+800</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">All six</th><td>18 sets</td><td class="nw"><span data-check="sets-5">18</span> sets, <span data-check="reps-5">154</span> reps</td><td class="nw"><span data-check="sets-4">17</span> sets, <span data-check="reps-4">142</span> reps</td><td></td><td class="num" data-check="volume-5">14,620</td><td class="num" data-check="volume-4">13,625</td><td class="num" data-check="volume-change">+995</td></tr></tfoot>
+      </table></div>
+      <p>Volume is load times reps, added over the working sets. For back squat on 12 March: 135 lb &times; (8 + 8 + 7) reps = 3,105 lb. Every exercise used one load for all of its working sets, so the top load is that load. <a href="#how-to-read">How each measure is defined</a>.</p>
+    </section>
+
+    <section class="page" id="heart-rate" data-title="Heart rate" data-group="Evidence">
+      <p class="where">Evidence: Full body A, 12 March</p>
+      <h1>Heart rate across the session</h1>
+      <p class="lede">Heart rate rose with each block of sets and was highest, 152 bpm, just after the third deadlift set. Four minutes in the deadlift block have no readings. Heart rate is context for the work done, not a score.</p>
+      <figure>
+        <ul class="key">
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><path d="M2 10H22" class="m-trace"/></svg>Heart rate, one reading a minute (bpm)</li>
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><rect x="7" y="3" width="10" height="14" class="m-set"/></svg>One working set</li>
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><defs><pattern id="key-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="m-hatch"/></pattern></defs><rect x="3" y="2" width="18" height="16" fill="url(#key-hatch)" class="m-gap"/></svg>No readings recorded</li>
+        </ul>
+        <div class="chart" id="chart-heart"><p class="nochart">This chart is drawn by the script in the page. The tables below have the same values.</p></div>
+        <ol class="numbered" id="set-key" aria-label="Exercises, numbered as on the sets row">
+          <li>Back squat</li><li>Bench press</li><li>Seated row</li><li>Deadlift</li><li>Overhead press</li><li>Lat pulldown</li>
+        </ol>
+        <figcaption>The heart-rate scale runs from 80 to 160 bpm, not from zero. The dashed lines are the zone boundaries at 110 and 135 bpm. The row under the trace shows when each of the 18 working sets took place, on the same time scale.</figcaption>
+      </figure>
+      <div class="callout"><b>Note</b><p>The peak of 152 bpm is the highest reading that was recorded. Minutes 31 to 34 have no readings and cover two deadlift sets, so the true peak may have been higher. The zone boundaries are invented for this example. They label the chart and are not targets or advice.</p></div>
+
+      <h2>Time in each zone</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Zone</th><th scope="col">Heart rate (bpm)</th><th scope="col" class="num">Minutes</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Light</th><td>under 110</td><td class="num" data-check="zone-light">7</td></tr>
+          <tr><th scope="row">Moderate</th><td>110 to 134</td><td class="num" data-check="zone-moderate">37</td></tr>
+          <tr><th scope="row">Hard</th><td>135 and up</td><td class="num" data-check="zone-hard">4</td></tr>
+          <tr><th scope="row">No reading</th><td class="none">gap, not counted in any zone</td><td class="num" data-check="zone-none">4</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Whole session</th><td>18:02 to 18:54</td><td class="num" data-check="minutes-5">52</td></tr></tfoot>
+      </table></div>
+
+      <h2>Every reading, by minute</h2>
+      <p>Each row is ten minutes of the session, read left to right. The average is the sum of the readings divided by how many there are: 5,760 / 48 = 120 bpm. A minute with no reading is left out. It is not counted as zero.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Minutes</th><th scope="col" class="num">1st</th><th scope="col" class="num">2nd</th><th scope="col" class="num">3rd</th><th scope="col" class="num">4th</th><th scope="col" class="num">5th</th><th scope="col" class="num">6th</th><th scope="col" class="num">7th</th><th scope="col" class="num">8th</th><th scope="col" class="num">9th</th><th scope="col" class="num">10th</th><th scope="col" class="num">Readings</th><th scope="col" class="num">Sum</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1 to 10</th><td class="num" data-minute="1">84</td><td class="num" data-minute="2">89</td><td class="num" data-minute="3">94</td><td class="num" data-minute="4">98</td><td class="num" data-minute="5">101</td><td class="num" data-minute="6">104</td><td class="num" data-minute="7">108</td><td class="num" data-minute="8">124</td><td class="num" data-minute="9">118</td><td class="num" data-minute="10">127</td><td class="num" data-check="row-count-0">10</td><td class="num" data-check="row-sum-0">1,047</td></tr>
+          <tr><th scope="row">11 to 20</th><td class="num" data-minute="11">121</td><td class="num" data-minute="12">117</td><td class="num" data-minute="13">133</td><td class="num" data-minute="14">126</td><td class="num" data-minute="15">118</td><td class="num" data-minute="16">122</td><td class="num" data-minute="17">115</td><td class="num" data-minute="18">111</td><td class="num" data-minute="19">123</td><td class="num" data-minute="20">116</td><td class="num" data-check="row-count-1">10</td><td class="num" data-check="row-sum-1">1,202</td></tr>
+          <tr><th scope="row">21 to 30</th><td class="num" data-minute="21">125</td><td class="num" data-minute="22">118</td><td class="num" data-minute="23">112</td><td class="num" data-minute="24">124</td><td class="num" data-minute="25">119</td><td class="num" data-minute="26">127</td><td class="num" data-minute="27">121</td><td class="num" data-minute="28">130</td><td class="num" data-minute="29">123</td><td class="num" data-minute="30">116</td><td class="num" data-check="row-count-2">10</td><td class="num" data-check="row-sum-2">1,215</td></tr>
+          <tr><th scope="row">31 to 40</th><td class="num none" data-minute="31">gap</td><td class="num none" data-minute="32">gap</td><td class="num none" data-minute="33">gap</td><td class="num none" data-minute="34">gap</td><td class="num" data-minute="35">138</td><td class="num" data-minute="36">146</td><td class="num" data-minute="37">152</td><td class="num" data-minute="38">141</td><td class="num" data-minute="39">131</td><td class="num" data-minute="40">128</td><td class="num" data-check="row-count-3">6</td><td class="num" data-check="row-sum-3">836</td></tr>
+          <tr><th scope="row">41 to 50</th><td class="num" data-minute="41">124</td><td class="num" data-minute="42">129</td><td class="num" data-minute="43">122</td><td class="num" data-minute="44">128</td><td class="num" data-minute="45">120</td><td class="num" data-minute="46">114</td><td class="num" data-minute="47">123</td><td class="num" data-minute="48">117</td><td class="num" data-minute="49">125</td><td class="num" data-minute="50">119</td><td class="num" data-check="row-count-4">10</td><td class="num" data-check="row-sum-4">1,221</td></tr>
+          <tr><th scope="row">51 to 52</th><td class="num" data-minute="51">126</td><td class="num" data-minute="52">113</td><td class="none" colspan="8">session ended at 52 minutes</td><td class="num" data-check="row-count-5">2</td><td class="num" data-check="row-sum-5">239</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">All</th><td colspan="10">Highest reading 152, in minute 37</td><td class="num" data-check="hr-count">48</td><td class="num" data-check="hr-sum">5,760</td></tr></tfoot>
+      </table></div>
+
+      <h2>When each working set started</h2>
+      <p>Times are minutes and seconds from the start of the session at 18:02. Each set is drawn 45 seconds long on the chart. The first seven minutes were warm-up and are not working sets.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Exercise</th><th scope="col" class="num">Set 1</th><th scope="col" class="num">Set 2</th><th scope="col" class="num">Set 3</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1. Back squat</th><td class="num" data-start="0-0">7:00</td><td class="num" data-start="0-1">9:30</td><td class="num" data-start="0-2">12:00</td></tr>
+          <tr><th scope="row">2. Bench press</th><td class="num" data-start="1-0">15:30</td><td class="num" data-start="1-1">18:00</td><td class="num" data-start="1-2">20:30</td></tr>
+          <tr><th scope="row">3. Seated row</th><td class="num" data-start="2-0">23:30</td><td class="num" data-start="2-1">25:30</td><td class="num" data-start="2-2">27:30</td></tr>
+          <tr><th scope="row">4. Deadlift</th><td class="num" data-start="3-0">30:30</td><td class="num" data-start="3-1">33:00</td><td class="num" data-start="3-2">35:30</td></tr>
+          <tr><th scope="row">5. Overhead press</th><td class="num" data-start="4-0">39:00</td><td class="num" data-start="4-1">41:00</td><td class="num" data-start="4-2">43:00</td></tr>
+          <tr><th scope="row">6. Lat pulldown</th><td class="num" data-start="5-0">46:00</td><td class="num" data-start="5-1">48:00</td><td class="num" data-start="5-2">50:00</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="page" id="compared" data-title="Compared with last time" data-group="Evidence">
+      <p class="where">Evidence: the last six Full body A sessions, 29 January to 12 March</p>
+      <h1>Compared with last time</h1>
+      <p class="lede">Volume is up 995 lb on the previous session, which followed a missed week and was itself 535 lb down. Against 19 February, the last session before the break, the rise is 460 lb.</p>
+      <figure>
+        <ul class="key">
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><path d="M2 10H22" class="m-link"/><circle cx="12" cy="10" r="4" class="m-old"/></svg>Earlier sessions</li>
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><rect x="5" y="3" width="14" height="14" class="m-was"/></svg>Previous session, 5 March</li>
+          <li><svg viewBox="0 0 24 20" aria-hidden="true"><circle cx="12" cy="10" r="6" class="m-now"/></svg>This session, 12 March</li>
+        </ul>
+        <h3>Total volume (lb)</h3>
+        <div class="chart" id="chart-volume"><p class="nochart">This chart is drawn by the script in the page. The table below has the same values.</p></div>
+        <figcaption>One point for each week. The line is broken at 26 February because there was no session of this type that week. The scale starts at 13,200 lb, not at zero, so that the changes between sessions can be seen.</figcaption>
+      </figure>
+
+      <h2>The other measures over the same six sessions</h2>
+      <div class="grid pairs">
+        <figure><h3>Working sets completed</h3><div class="chart" id="chart-sets"><p class="nochart">Drawn by the script in the page. The table below has the same values.</p></div></figure>
+        <figure><h3>Session length (min)</h3><div class="chart" id="chart-minutes"><p class="nochart">Drawn by the script in the page. The table below has the same values.</p></div></figure>
+        <figure><h3>Average heart rate (bpm)</h3><div class="chart" id="chart-avg"><p class="nochart">Drawn by the script in the page. The table below has the same values.</p></div></figure>
+        <figure><h3>Peak heart rate (bpm)</h3><div class="chart" id="chart-peak"><p class="nochart">Drawn by the script in the page. The table below has the same values.</p></div></figure>
+      </div>
+      <p>Each small chart has its own scale, labelled on its left edge, and none of them starts at zero. Compare the shape from one chart to the next, not the heights.</p>
+
+      <h2>Six sessions, exact values</h2>
+      <div class="tablewrap"><table>
+        <thead>
+          <tr><th scope="col" rowspan="2">Session</th><th scope="col" rowspan="2">Working sets</th><th scope="colgroup" colspan="2" class="num">Volume (lb)</th><th scope="col" rowspan="2" class="num">Length (min)</th><th scope="colgroup" colspan="2" class="num">Heart rate (bpm)</th></tr>
+          <tr><th scope="col" class="num">Total</th><th scope="col" class="num">Change</th><th scope="col" class="num">Average</th><th scope="col" class="num">Peak</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">29 Jan</th><td><span data-check="sets-0">18</span> of 18</td><td class="num" data-check="volume-0">13,515</td><td class="num none">first of the six</td><td class="num" data-check="minutes-0">55</td><td class="num" data-check="avg-0">117</td><td class="num" data-check="peak-0">148</td></tr>
+          <tr><th scope="row">5 Feb</th><td><span data-check="sets-1">18</span> of 18</td><td class="num" data-check="volume-1">13,685</td><td class="num" data-check="step-1">+170</td><td class="num" data-check="minutes-1">54</td><td class="num" data-check="avg-1">119</td><td class="num" data-check="peak-1">151</td></tr>
+          <tr><th scope="row">12 Feb</th><td><span data-check="sets-2">18</span> of 18</td><td class="num" data-check="volume-2">13,960</td><td class="num" data-check="step-2">+275</td><td class="num" data-check="minutes-2">56</td><td class="num" data-check="avg-2">118</td><td class="num" data-check="peak-2">149</td></tr>
+          <tr><th scope="row">19 Feb</th><td><span data-check="sets-3">18</span> of 18</td><td class="num" data-check="volume-3">14,160</td><td class="num" data-check="step-3">+200</td><td class="num" data-check="minutes-3">53</td><td class="num" data-check="avg-3">121</td><td class="num" data-check="peak-3">153</td></tr>
+          <tr><th scope="row">26 Feb</th><td class="none" colspan="6">No session of this type this week. This is a gap, not a zero.</td></tr>
+          <tr><th scope="row">5 Mar, previous</th><td><span data-check="sets-4">17</span> of 18</td><td class="num" data-check="volume-4">13,625</td><td class="num" data-check="step-4">-535</td><td class="num" data-check="minutes-4">49</td><td class="num" data-check="avg-4">122</td><td class="num" data-check="peak-4">150</td></tr>
+          <tr class="this"><th scope="row">12 Mar, this session</th><td><span data-check="sets-5">18</span> of 18</td><td class="num" data-check="volume-5">14,620</td><td class="num" data-check="step-5">+995</td><td class="num" data-check="minutes-5">52</td><td class="num" data-check="avg-5">120</td><td class="num" data-check="peak-5">152</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Change, 5 Mar to 12 Mar</th><td>+1 set</td><td class="num" data-check="volume-change">+995</td><td class="num"></td><td class="num">+3</td><td class="num">-2</td><td class="num">+2</td></tr></tfoot>
+      </table></div>
+      <p>Heart-rate readings were complete for the first five sessions. This session has a gap of four minutes, described on the <a href="#heart-rate">heart rate</a> screen.</p>
+
+      <details class="reveal"><summary>Show the working behind each session total</summary>
+        <p>Each cell is the load in lb times the reps completed across that exercise's working sets. Multiply each cell out and add the column to get the total under it.</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th scope="col">Exercise</th><th scope="col" class="num">29 Jan</th><th scope="col" class="num">5 Feb</th><th scope="col" class="num">12 Feb</th><th scope="col" class="num">19 Feb</th><th scope="col" class="num">5 Mar</th><th scope="col" class="num">12 Mar</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Back squat</th><td class="num" data-cell="0-0">120 &times; 24</td><td class="num" data-cell="1-0">125 &times; 23</td><td class="num" data-cell="2-0">125 &times; 24</td><td class="num" data-cell="3-0">130 &times; 23</td><td class="num" data-cell="4-0">130 &times; 24</td><td class="num" data-cell="5-0">135 &times; 23</td></tr>
+            <tr><th scope="row">Bench press</th><td class="num" data-cell="0-1">90 &times; 23</td><td class="num" data-cell="1-1">90 &times; 24</td><td class="num" data-cell="2-1">95 &times; 22</td><td class="num" data-cell="3-1">95 &times; 23</td><td class="num" data-cell="4-1">95 &times; 23</td><td class="num" data-cell="5-1">95 &times; 24</td></tr>
+            <tr><th scope="row">Seated row</th><td class="num" data-cell="0-2">85 &times; 30</td><td class="num" data-cell="1-2">85 &times; 30</td><td class="num" data-cell="2-2">90 &times; 29</td><td class="num" data-cell="3-2">90 &times; 30</td><td class="num" data-cell="4-2">90 &times; 30</td><td class="num" data-cell="5-2">95 &times; 29</td></tr>
+            <tr><th scope="row">Deadlift</th><td class="num" data-cell="0-3">105 &times; 24</td><td class="num" data-cell="1-3">110 &times; 23</td><td class="num" data-cell="2-3">110 &times; 24</td><td class="num" data-cell="3-3">115 &times; 23</td><td class="num" data-cell="4-3">115 &times; 24</td><td class="num" data-cell="5-3">115 &times; 24</td></tr>
+            <tr><th scope="row">Overhead press</th><td class="num" data-cell="0-4">55 &times; 24</td><td class="num" data-cell="1-4">55 &times; 24</td><td class="num" data-cell="2-4">60 &times; 23</td><td class="num" data-cell="3-4">60 &times; 22</td><td class="num" data-cell="4-4">60 &times; 21</td><td class="num" data-cell="5-4">55 &times; 24</td></tr>
+            <tr><th scope="row">Lat pulldown</th><td class="num" data-cell="0-5">75 &times; 29</td><td class="num" data-cell="1-5">75 &times; 30</td><td class="num" data-cell="2-5">80 &times; 28</td><td class="num" data-cell="3-5">80 &times; 29</td><td class="num" data-cell="4-5">80 &times; 20</td><td class="num" data-cell="5-5">80 &times; 30</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Total volume (lb)</th><td class="num" data-check="volume-0">13,515</td><td class="num" data-check="volume-1">13,685</td><td class="num" data-check="volume-2">13,960</td><td class="num" data-check="volume-3">14,160</td><td class="num" data-check="volume-4">13,625</td><td class="num" data-check="volume-5">14,620</td></tr></tfoot>
+        </table></div>
+      </details>
+    </section>
+
+    <section class="page" id="coach-note" data-title="Coach's note" data-group="Interpretation">
+      <p class="where">Interpretation: Full body A, 12 March</p>
+      <h1>Coach's note</h1>
+      <div class="callout"><b>Written view</b><p>This screen is the coach's reading of the numbers on the other screens. It is interpretation and planning, not measurement. Every figure quoted here can be found on the screen named beside it.</p></div>
+      <div class="panel">
+        <p>You completed all 18 working sets. That was the first aim after the shortened session on 5 March, and it is the main reason I read this session as a step forward. (<a href="#exercises">Exercises</a>)</p>
+        <p>Back squat was your first session at 135 lb. Two sets of 8 and a third of 7 is a common result the first time at a new load, so the load stays where it is until all three sets reach 8. (<a href="#exercises">Exercises</a>)</p>
+        <p>Overhead press came down to 55 lb on purpose. At 60 lb your total reps slipped by one each session: 23, then 22, then 21. That told me the load had moved ahead of the reps. At 55 lb all three sets reached 8. (<a href="#compared">Compared with last time</a>, the working behind each total)</p>
+        <p>The 995 lb rise in volume looks bigger than it is. Most of it is the lat pulldown set that was skipped last time. Against 19 February, the last session before the missed week, the rise is 460 lb, and I think that is the fairer comparison. (<a href="#compared">Compared with last time</a>)</p>
+        <p>Heart rate is background here. Most readings sat in the moderate zone and the highest came just after the third deadlift set. Four minutes of that block have no readings, so the real peak may have been above 152 bpm. (<a href="#heart-rate">Heart rate</a>)</p>
+      </div>
+
+      <h2>Plan for next session</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Exercise</th><th scope="col">Plan</th><th scope="col">Reason, from the numbers</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Back squat</th><td>135 lb, 3 sets of 8</td><td>8, 8, 7 this session. Same load, aiming for the last rep.</td></tr>
+          <tr><th scope="row">Bench press</th><td>100 lb, 3 sets of 8</td><td>8, 8, 8 at 95 lb this session.</td></tr>
+          <tr><th scope="row">Seated row</th><td>95 lb, 3 sets of 10</td><td>10, 10, 9 this session. Same load.</td></tr>
+          <tr><th scope="row">Deadlift</th><td>120 lb, 3 sets of 8</td><td>8, 8, 8 at 115 lb in the last two sessions.</td></tr>
+          <tr><th scope="row">Overhead press</th><td>55 lb, 3 sets of 8</td><td>One more session at 55 lb before trying 60 lb again.</td></tr>
+          <tr><th scope="row">Lat pulldown</th><td>85 lb, 3 sets of 10</td><td>10, 10, 10 at 80 lb this session.</td></tr>
+        </tbody>
+      </table></div>
+      <p>If a set stops short of its reps next time, we note it and leave the load where it is. There is nothing to make up with extra sets.</p>
+    </section>
+
+    <section class="page" id="how-to-read" data-title="How to read this" data-group="Reference">
+      <p class="where">Reference</p>
+      <h1>How to read this review</h1>
+      <p class="lede">Short definitions of each measure, what it is compared with, and where on the page you can add it up yourself.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th scope="col">Term</th><th scope="col">What it means here</th><th scope="col">Where to check it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Working set</th><td>A set done at the planned load, counted towards the session. Lighter warm-up sets done first are not counted and add no volume. The plan is 3 working sets for each of 6 exercises, 18 in all.</td><td><a href="#exercises">Exercises</a>, exact values</td></tr>
+          <tr><th scope="row">Volume</th><td>Load times reps, added over the working sets, in lb. Example: 135 lb &times; (8 + 8 + 7) reps = 3,105 lb. It measures the amount of work, not how hard a set felt. More volume is not good or bad by itself.</td><td><a href="#exercises">Exercises</a>, volume columns</td></tr>
+          <tr><th scope="row">Top load</th><td>The heaviest load used in a working set of that exercise, in lb.</td><td><a href="#exercises">Exercises</a>, load and reps columns</td></tr>
+          <tr><th scope="row">Session length</th><td>Clock time from the start to the end of the session, warm-up and rests included. 18:02 to 18:54 is 52 minutes.</td><td><a href="#heart-rate">Heart rate</a>, time in each zone</td></tr>
+          <tr><th scope="row">Average heart rate</th><td>The sum of the readings divided by the number of readings, one reading a minute, in beats a minute (bpm). Minutes with no reading are left out.</td><td><a href="#heart-rate">Heart rate</a>, every reading</td></tr>
+          <tr><th scope="row">Peak heart rate</th><td>The highest single reading that was recorded. A gap in the readings can hide a higher one.</td><td><a href="#heart-rate">Heart rate</a>, every reading</td></tr>
+          <tr><th scope="row">Zones</th><td>Three bands used to label the chart: light is under 110 bpm, moderate is 110 to 134, hard is 135 and up. The boundaries are invented for this example. They are not targets and not advice.</td><td><a href="#heart-rate">Heart rate</a>, time in each zone</td></tr>
+          <tr><th scope="row">Gap</th><td>A stretch with no measurement. It is drawn as a gap and labelled. It is never filled in or treated as zero.</td><td><a href="#heart-rate">Heart rate</a> and <a href="#compared">Compared with last time</a></td></tr>
+          <tr><th scope="row">Previous session</th><td>The most recent earlier session of the same type, Full body A, on 5 March. It is the baseline for every "was" figure. Sessions of other types in between are not used.</td><td><a href="#compared">Compared with last time</a></td></tr>
+          <tr><th scope="row">History</th><td>The last six sessions of this type, 29 January to 12 March, one a week. The week of 26 February had none.</td><td><a href="#compared">Compared with last time</a></td></tr>
+          <tr><th scope="row">Change</th><td>This session minus the previous session, written with a plus or minus sign. Changes are not coloured, because a rise or a fall is not good or bad by itself.</td><td>Every table</td></tr>
+          <tr><th scope="row">Measured and written</th><td>Overview, Exercises, Heart rate and Compared with last time hold measured values and sums of them. The coach's note is written interpretation and is labelled as such.</td><td><a href="#coach-note">Coach's note</a></td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout"><b>Note</b><p>Everything in this review is invented: the client, the coach, the programme, the session and all of the figures. It exists to show a layout. It is not a record of a real person and it gives no training or medical advice.</p></div>
+    </section>
+
+    <nav class="pager" aria-label="Previous and next section">
+      <a id="prev" href="#">&larr; Previous</a>
+      <span id="count"></span>
+      <a id="next" href="#">Next &rarr;</a>
+    </nav>
+  </main>
+</div>
+
+<script>
+"use strict";
+/*
+  Report data. Everything here is invented. The charts are drawn from this block, and the tables in
+  the page repeat the same values so the page still reads with the script switched off.
+
+  Expected totals, worked out by hand. Re-add them from the tables on the page.
+    12 Mar volume   3,105 + 2,280 + 2,755 + 2,760 + 1,320 + 2,400 = 14,620 lb  (18 working sets, 154 reps)
+    5 Mar volume    3,120 + 2,185 + 2,700 + 2,760 + 1,260 + 1,600 = 13,625 lb  (17 working sets, 142 reps)
+    Change          14,620 - 13,625 = 995 lb  (800 lat pulldown + 195 the other five exercises)
+    Earlier volume  13,515 (29 Jan), 13,685 (5 Feb), 13,960 (12 Feb), 14,160 (19 Feb)
+    Heart rate      48 readings, sum 5,760, average 120 bpm, highest 152 bpm in minute 37
+    Zones           light 7 + moderate 37 + hard 4 + no reading 4 = 52 minutes
+*/
+const REVIEW = {
+  exercises: ["Back squat", "Bench press", "Seated row", "Deadlift", "Overhead press", "Lat pulldown"],
+  plannedSets: 18,
+  // One entry a week, oldest first. sets holds one [load in lb, [reps in each working set]] per exercise,
+  // in the order above. A week with no session of this type has no sets and is drawn as a gap.
+  sessions: [
+    { date: "29 Jan", minutes: 55, hrAvg: 117, hrPeak: 148, sets: [[120, [8, 8, 8]], [90, [8, 8, 7]], [85, [10, 10, 10]], [105, [8, 8, 8]], [55, [8, 8, 8]], [75, [10, 10, 9]]] },
+    { date: "5 Feb", minutes: 54, hrAvg: 119, hrPeak: 151, sets: [[125, [8, 8, 7]], [90, [8, 8, 8]], [85, [10, 10, 10]], [110, [8, 8, 7]], [55, [8, 8, 8]], [75, [10, 10, 10]]] },
+    { date: "12 Feb", minutes: 56, hrAvg: 118, hrPeak: 149, sets: [[125, [8, 8, 8]], [95, [8, 7, 7]], [90, [10, 10, 9]], [110, [8, 8, 8]], [60, [8, 8, 7]], [80, [10, 9, 9]]] },
+    { date: "19 Feb", minutes: 53, hrAvg: 121, hrPeak: 153, sets: [[130, [8, 8, 7]], [95, [8, 8, 7]], [90, [10, 10, 10]], [115, [8, 8, 7]], [60, [8, 7, 7]], [80, [10, 10, 9]]] },
+    { date: "26 Feb" },
+    { date: "5 Mar", minutes: 49, hrAvg: 122, hrPeak: 150, sets: [[130, [8, 8, 8]], [95, [8, 8, 7]], [90, [10, 10, 10]], [115, [8, 8, 8]], [60, [8, 7, 6]], [80, [10, 10]]] },
+    { date: "12 Mar", minutes: 52, sets: [[135, [8, 8, 7]], [95, [8, 8, 8]], [95, [10, 10, 9]], [115, [8, 8, 8]], [55, [8, 8, 8]], [80, [10, 10, 10]]] }
+  ],
+  // Heart rate on 12 Mar, one reading a minute. The first value is minute 1. null means no reading was recorded.
+  readings: [
+    84, 89, 94, 98, 101, 104, 108, 124, 118, 127,
+    121, 117, 133, 126, 118, 122, 115, 111, 123, 116,
+    125, 118, 112, 124, 119, 127, 121, 130, 123, 116,
+    null, null, null, null, 138, 146, 152, 141, 131, 128,
+    124, 129, 122, 128, 120, 114, 123, 117, 125, 119,
+    126, 113
+  ],
+  // Zones as [name, range in words, from, up to but not including], in bpm. Invented for the example.
+  zones: [["Light", "under 110", 0, 110], ["Moderate", "110 to 134", 110, 135], ["Hard", "135 and up", 135, 999]],
+  heartScale: [80, 160],
+  // Start of each working set on 12 Mar, in minutes from the start, one row per exercise. Each is drawn 45 seconds long.
+  setStarts: [[7, 9.5, 12], [15.5, 18, 20.5], [23.5, 25.5, 27.5], [30.5, 33, 35.5], [39, 41, 43], [46, 48, 50]],
+  setMinutes: 0.75
+};
+
+(function () {
+  const root = document.documentElement;
+  const pages = Array.from(document.querySelectorAll("section.page"));
+  const nav = document.getElementById("nav");
+  const picker = document.getElementById("picker");
+  const main = document.getElementById("content");
+  const baseTitle = document.title;
+  if (!pages.length) return;
+
+  // Build the rail menu and the phone picker from the sections themselves.
+  let lastGroup = null, optgroup = null;
+  for (const page of pages) {
+    const group = page.dataset.group || "";
+    if (group !== lastGroup) {
+      if (group) {
+        const heading = document.createElement("p");
+        heading.className = "group";
+        heading.textContent = group;
+        nav.append(heading);
+        optgroup = document.createElement("optgroup");
+        optgroup.label = group;
+        picker.append(optgroup);
+      } else { optgroup = null; }
+      lastGroup = group;
+    }
+    const link = document.createElement("a");
+    link.href = "#" + page.id;
+    link.textContent = page.dataset.title || page.id;
+    nav.append(link);
+    (optgroup || picker).append(new Option(page.dataset.title || page.id, page.id));
+  }
+
+  function currentIndex() {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const page = target ? target.closest("section.page") : null;
+    return { index: Math.max(0, pages.indexOf(page)), target: target && target !== page ? target : null };
+  }
+
+  function show(moveFocus) {
+    const { index, target } = currentIndex();
+    pages.forEach((page, i) => { page.hidden = i !== index; });
+    const page = pages[index];
+    for (const link of nav.querySelectorAll("a")) {
+      if (link.hash === "#" + page.id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    picker.value = page.id;
+    document.title = (page.dataset.title || page.id) + " · " + baseTitle;
+    document.getElementById("count").textContent = (index + 1) + " of " + pages.length;
+    document.getElementById("meter-fill").style.width = ((index + 1) / pages.length * 100) + "%";
+    const prev = document.getElementById("prev"), next = document.getElementById("next");
+    prev.hidden = index === 0;
+    next.hidden = index === pages.length - 1;
+    if (index > 0) prev.href = "#" + pages[index - 1].id;
+    if (index < pages.length - 1) next.href = "#" + pages[index + 1].id;
+    if (target) target.scrollIntoView();
+    else { window.scrollTo(0, 0); if (moveFocus) main.focus({ preventScroll: true }); }
+  }
+
+  function step(delta) {
+    const next = pages[currentIndex().index + delta];
+    if (next) location.hash = next.id;
+  }
+
+  window.addEventListener("hashchange", () => show(true));
+  picker.addEventListener("change", () => { location.hash = picker.value; });
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.closest("input, select, textarea, summary, [contenteditable]")) return;
+    if (event.key === "ArrowRight") step(1);
+    else if (event.key === "ArrowLeft") step(-1);
+    else if (event.key === "Escape" && root.dataset.mode === "present") togglePresent();
+  });
+
+  // Present mode: hides the menu and enlarges the type. Arrow keys still move between sections.
+  const presentButton = document.getElementById("btn-present");
+  function togglePresent() {
+    const on = root.dataset.mode !== "present";
+    if (on) root.dataset.mode = "present"; else delete root.dataset.mode;
+    presentButton.setAttribute("aria-pressed", String(on));
+  }
+  presentButton.addEventListener("click", togglePresent);
+
+  // Theme: follows the device until the reader picks one. The choice is kept in this browser only.
+  const themeButton = document.getElementById("btn-theme");
+  const themes = ["auto", "light", "dark"];
+  function applyTheme(name) {
+    if (name === "auto") delete root.dataset.theme; else root.dataset.theme = name;
+    themeButton.textContent = "Theme: " + name;
+  }
+  // An author can force a theme by writing data-theme="light" or "dark" on the <html> tag.
+  let saved = root.dataset.theme || "auto";
+  try { saved = localStorage.getItem("page-theme") || saved; } catch (error) { /* storage can be blocked */ }
+  applyTheme(themes.includes(saved) ? saved : "auto");
+  themeButton.addEventListener("click", () => {
+    const name = themes[(themes.indexOf(root.dataset.theme || "auto") + 1) % themes.length];
+    applyTheme(name);
+    try { localStorage.setItem("page-theme", name); } catch (error) { /* keep working without it */ }
+  });
+
+  // Copy buttons: copy the text of the block they sit on.
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-copy]");
+    if (!button) return;
+    const text = button.closest(".cmd").querySelector("pre").textContent;
+    const done = () => { button.textContent = "Copied"; setTimeout(() => { button.textContent = "Copy"; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+  });
+
+  show(false);
+})();
+
+// The report: totals from the data block, a check of the page text against them, and the charts.
+(function () {
+  const R = REVIEW, root = document.documentElement;
+  const held = R.sessions.filter(s => s.sets);
+  const cur = held[held.length - 1], prev = held[held.length - 2];
+  const sum = list => list.reduce((a, b) => a + b, 0);
+  const reps = entry => sum(entry[1]);
+  const vol = entry => entry[0] * reps(entry);
+  const total = s => sum(s.sets.map(vol));
+  const setCount = s => sum(s.sets.map(entry => entry[1].length));
+  const fmt = n => n.toLocaleString("en-US");
+  const signed = n => (n > 0 ? "+" : "") + fmt(n);
+  const recorded = R.readings.filter(v => v !== null);
+  cur.hrAvg = Math.round(sum(recorded) / recorded.length);
+  cur.hrPeak = Math.max(...recorded);
+
+  // Check: every figure in the page text that is marked with data-check, data-minute, data-cell or
+  // data-start must match what the data block gives. A mismatch is reported at the top of the page.
+  const facts = { "volume-change": total(cur) - total(prev), "hr-sum": sum(recorded), "hr-count": recorded.length, "zone-none": R.readings.length - recorded.length };
+  held.forEach((s, i) => {
+    facts["volume-" + i] = total(s); facts["sets-" + i] = setCount(s); facts["reps-" + i] = sum(s.sets.map(reps));
+    facts["minutes-" + i] = s.minutes; facts["avg-" + i] = s.hrAvg; facts["peak-" + i] = s.hrPeak;
+    if (i) facts["step-" + i] = total(s) - total(held[i - 1]);
+  });
+  R.exercises.forEach((name, i) => {
+    facts["now-" + i] = vol(cur.sets[i]); facts["was-" + i] = vol(prev.sets[i]); facts["delta-" + i] = vol(cur.sets[i]) - vol(prev.sets[i]);
+  });
+  facts["delta-others"] = facts["volume-change"] - facts["delta-5"];
+  R.zones.forEach(z => { facts["zone-" + z[0].toLowerCase()] = recorded.filter(v => v >= z[2] && v < z[3]).length; });
+  for (let r = 0; r * 10 < R.readings.length; r++) {
+    const row = R.readings.slice(r * 10, r * 10 + 10).filter(v => v !== null);
+    facts["row-sum-" + r] = sum(row); facts["row-count-" + r] = row.length;
+  }
+  const clock = m => Math.floor(m) + ":" + String(Math.round(m % 1 * 60)).padStart(2, "0");
+  const wrong = [];
+  const expect = (node, want) => { const shown = node.textContent.trim(); if (shown !== String(want)) wrong.push('"' + shown + '" where the data gives ' + want); };
+  document.querySelectorAll("[data-check]").forEach(node => {
+    const want = facts[node.dataset.check], shown = Number(node.textContent.replace(/[^0-9.-]/g, ""));
+    if (want !== shown) wrong.push(node.dataset.check + " shows " + node.textContent.trim() + " where the data gives " + want);
+  });
+  document.querySelectorAll("[data-minute]").forEach(node => { const v = R.readings[node.dataset.minute - 1]; expect(node, v === null ? "gap" : v); });
+  document.querySelectorAll("[data-cell]").forEach(node => { const [s, e] = node.dataset.cell.split("-"); expect(node, held[s].sets[e][0] + " × " + reps(held[s].sets[e])); });
+  document.querySelectorAll("[data-start]").forEach(node => { const [e, n] = node.dataset.start.split("-"); expect(node, clock(R.setStarts[e][n])); });
+  if (wrong.length) {
+    console.error("Page text and data block disagree:", wrong);
+    const note = document.createElement("div");
+    note.className = "callout risk mismatch";
+    note.innerHTML = "<b>Check</b><p></p>";
+    note.querySelector("p").textContent = "The text on this page and the data in its script disagree in " + wrong.length + " place(s): " + wrong.join("; ") + ".";
+    document.getElementById("content").prepend(note);
+  }
+
+  // Small helpers that write SVG. Sizes are multiplied by k so the charts follow the page's type size.
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const n1 = v => Math.round(v * 10) / 10;
+  const text = (x, y, str, cls, anchor) => '<text x="' + n1(x) + '" y="' + n1(y) + '"' + (cls ? ' class="' + cls + '"' : "") + (anchor ? ' text-anchor="' + anchor + '"' : "") + ">" + esc(str) + "</text>";
+  const line = (xa, ya, xb, yb, cls) => '<line x1="' + n1(xa) + '" y1="' + n1(ya) + '" x2="' + n1(xb) + '" y2="' + n1(yb) + '" class="' + cls + '"/>';
+  const dot = (x, y, r, cls) => '<circle cx="' + n1(x) + '" cy="' + n1(y) + '" r="' + n1(r) + '" class="' + cls + '"/>';
+  const box = (x, y, w, h, cls, extra) => '<rect x="' + n1(x) + '" y="' + n1(y) + '" width="' + n1(w) + '" height="' + n1(h) + '" class="' + cls + '"' + (extra || "") + "/>";
+  const frame = (w, h, k, title, label, body) => '<svg viewBox="0 0 ' + w + " " + Math.round(h) + '" role="img" aria-label="' + esc(label) + '" style="font-size:' + n1(14.5 * k) + 'px"><title>' + esc(title) + "</title>" + body + "</svg>";
+
+  // Chart 1. Previous session to this session for each exercise: a hollow square and a filled dot on one scale.
+  function drawPairs(w, k) {
+    const panels = [
+      { title: "Top load (lb)", min: 50, max: 140, ticks: [60, 80, 100, 120, 140], share: 0.6, of: entry => entry[0] },
+      { title: "Volume (lb)", min: 1000, max: 3500, ticks: [1000, 2000, 3000], share: 0.4, of: vol }
+    ];
+    const wide = w >= 700 * k, rowH = (wide ? 38 : 54) * k, head = 30 * k, foot = 30 * k;
+    const nameW = 128 * k, noteW = 88 * k, pad = 12 * k, gap = 28 * k;
+    const free = w - nameW - 2 * (noteW + 2 * pad) - gap;
+    const blockH = head + R.exercises.length * rowH + foot;
+    let body = "", x = nameW;
+    panels.forEach((p, j) => {
+      const x0 = wide ? x + pad : 22 * k, x1 = wide ? x0 + free * p.share : w - 22 * k;
+      const top = wide ? 0 : j * (blockH + 14 * k);
+      const X = v => x0 + (v - p.min) / (p.max - p.min) * (x1 - x0);
+      const Y = i => top + head + i * rowH + (wide ? rowH / 2 : rowH - 14 * k);
+      body += text(wide ? x0 : 2 * k, top + 15 * k, p.title, "b");
+      p.ticks.forEach(t => {
+        if (wide) body += line(X(t), top + head, X(t), top + blockH - foot, "m-guide");
+        else R.exercises.forEach((name, i) => { body += line(X(t), Y(i) - 9 * k, X(t), Y(i) + 9 * k, "m-guide"); });
+        body += text(X(t), top + blockH - foot + 18 * k, fmt(t), "q", "middle");
+      });
+      R.exercises.forEach((name, i) => {
+        const a = p.of(prev.sets[i]), b = p.of(cur.sets[i]), y = Y(i);
+        const note = a === b ? "no change" : signed(b - a) + " lb";
+        if (wide && j === 0) body += text(0, y + 5 * k, name);
+        if (wide) body += text(x1 + pad + noteW, y + 5 * k, note, a === b ? "q" : "b", "end");
+        else body += text(2 * k, y - 21 * k, name) + text(w - 2 * k, y - 21 * k, note, a === b ? "q" : "b", "end");
+        body += line(X(a), y, X(b), y, "m-link") + box(X(a) - 7 * k, y - 7 * k, 14 * k, 14 * k, "m-was") + dot(X(b), y, 5 * k, "m-now");
+      });
+      x = x1 + pad + noteW + gap;
+    });
+    const label = "Top load and volume for each exercise, previous session on 5 March to this session on 12 March. " + R.exercises.map((name, i) =>
+      name + ": top load " + prev.sets[i][0] + " to " + cur.sets[i][0] + " lb, volume " + fmt(vol(prev.sets[i])) + " to " + fmt(vol(cur.sets[i])) + " lb.").join(" ");
+    return frame(w, wide ? blockH : 2 * blockH + 14 * k, k, "Previous session to this session, by exercise", label, body);
+  }
+
+  // Chart 2. Heart rate by minute, with zone boundaries, the gap in the readings and the working sets underneath.
+  function drawHeart(w, k) {
+    const mins = cur.minutes, lo = R.heartScale[0], hi = R.heartScale[1];
+    const narrow = w < 560 * k;
+    const padL = 40 * k, padR = (narrow ? 84 : 100) * k, top = 14 * k, plotH = (narrow ? 220 : 290) * k;
+    const x0 = padL, x1 = w - padR, y1 = top + plotH;
+    const X = m => x0 + m / mins * (x1 - x0);
+    const Y = b => y1 - (b - lo) / (hi - lo) * plotH;
+    const named = (x1 - x0) / mins >= 15 * k;
+    let body = '<defs><pattern id="hatch" width="' + n1(8 * k) + '" height="' + n1(8 * k) + '" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="' + n1(8 * k) + '" class="m-hatch"/></pattern></defs>';
+    for (let m = 0; m <= mins; m += 10) body += line(X(m), top, X(m), y1, "m-guide");
+    body += line(x0, y1, x1, y1, "m-axis") + text(padL - 8 * k, Y(hi) + 4.5 * k, hi, "q", "end") + text(padL - 8 * k, Y(lo) + 4.5 * k, lo, "q", "end");
+    R.zones.forEach(z => {
+      const from = Math.max(z[2], lo), to = Math.min(z[3], hi), mid = Y((from + to) / 2);
+      if (from > lo) body += line(x0, Y(from), x1, Y(from), "m-zone") + text(padL - 8 * k, Y(from) + 4.5 * k, from, "q", "end");
+      body += text(x1 + 10 * k, mid - 2 * k, z[0], "b") + text(x1 + 10 * k, mid + 15 * k, z[1], "q");
+    });
+    // A run of missing readings is hatched and labelled. The trace stops before it and restarts after it.
+    const gaps = [];
+    for (let i = 0; i < R.readings.length; i++) {
+      if (R.readings[i] !== null) continue;
+      let j = i;
+      while (R.readings[j + 1] === null) j++;
+      const gx = X(i + 0.5), gw = X(j + 1.5) - gx, cx = gx + gw / 2, plate = 100 * k;
+      body += box(gx, top, gw, plotH - 44 * k, "m-gap", ' fill="url(#hatch)"');
+      body += box(cx - plate / 2, y1 - 40 * k, plate, 38 * k, "m-plate");
+      body += text(cx, y1 - 24 * k, "No readings", "b", "middle") + text(cx, y1 - 7 * k, (i + 1) + " to " + (j + 1) + " min", "", "middle");
+      gaps.push("minute " + (i + 1) + " to minute " + (j + 1));
+      i = j;
+    }
+    let path = "", open = false;
+    R.readings.forEach((v, i) => {
+      if (v === null) { open = false; return; }
+      path += (open ? "L" : "M") + n1(X(i + 1)) + " " + n1(Y(v));
+      open = true;
+    });
+    body += '<path d="' + path + '" class="m-trace"/>';
+    R.readings.forEach((v, i) => {
+      if (v !== null && (R.readings[i - 1] == null || R.readings[i + 1] == null)) body += dot(X(i + 1), Y(v), 3.5 * k, "m-now");
+    });
+    const peak = cur.hrPeak, at = R.readings.indexOf(peak) + 1, px = X(at), py = Y(peak), s = 7 * k;
+    body += '<path d="M' + n1(px - s) + " " + n1(py + s * 0.8) + "L" + n1(px + s) + " " + n1(py + s * 0.8) + "L" + n1(px) + " " + n1(py - s) + 'Z" class="m-peak"/>';
+    body += text(px - 6 * k, py - s - 5 * k, "Peak " + peak, "b");
+    // The working sets share the time scale of the trace.
+    const sy = y1 + 12 * k, sh = 14 * k, ty = sy + sh + 40 * k;
+    body += text(padL - 8 * k, sy + 11 * k, "Sets", "q", "end");
+    R.setStarts.forEach((starts, e) => {
+      starts.forEach(m => { body += box(X(m), sy, Math.max(3, X(m + R.setMinutes) - X(m)), sh, "m-set"); });
+      const mid = X((starts[0] + starts[starts.length - 1] + R.setMinutes) / 2);
+      body += text(mid, sy + sh + 17 * k, named ? R.exercises[e] : e + 1, named ? "" : "b", "middle");
+    });
+    for (let m = 0; m <= mins; m += 10) body += text(X(m), ty, m, "q", "middle");
+    body += text((x0 + x1) / 2, ty + 19 * k, "Minutes from the start of the session", "q", "middle");
+    document.getElementById("set-key").hidden = named;
+    const label = "Heart rate in beats a minute across the " + mins + " minute session, one reading a minute. It starts at " + recorded[0] +
+      ", the highest recorded reading is " + peak + " in minute " + at + " and the last reading is " + recorded[recorded.length - 1] + ". " +
+      (gaps.length ? "No readings from " + gaps.join(" and from ") + ". " : "") +
+      "Zone boundaries are drawn at " + R.zones.slice(1).map(z => z[2]).join(" and ") + ". The " + setCount(cur) + " working sets are marked under the trace in " + R.exercises.length + " groups, one for each exercise.";
+    return frame(w, ty + 28 * k, k, "Heart rate across the session", label, body);
+  }
+
+  // Charts 3 to 7. One measure across the weeks. Earlier sessions are small grey dots, the previous session
+  // is a hollow square and this session is a filled dot. A week with no session breaks the line.
+  function drawTrend(w, k, c) {
+    const padL = c.left * k, padR = 14 * k, top = 12 * k, inset = 22 * k;
+    const plotH = (c.tall ? (w < 560 * k ? 190 : 230) : 120) * k;
+    const last = R.sessions.length - 1, before = R.sessions.indexOf(prev);
+    const stepX = (w - padL - padR - 2 * inset) / last;
+    const X = i => padL + inset + i * stepX;
+    const Y = v => top + plotH - (v - c.min) / (c.max - c.min) * plotH;
+    const vals = R.sessions.map(s => s.sets ? c.of(s) : null);
+    let grid = "", plates = "", links = "", marks = "", labels = "";
+    c.ticks.forEach(t => { grid += line(padL, Y(t), w - padR, Y(t), "m-guide") + text(padL - 8 * k, Y(t) + 4.5 * k, fmt(t), "q", "end"); });
+    vals.forEach((v, i) => { if (i && v !== null && vals[i - 1] !== null) links += line(X(i - 1), Y(vals[i - 1]), X(i), Y(v), "m-link"); });
+    R.sessions.forEach((s, i) => {
+      const y = top + plotH + 20 * k;
+      if (stepX >= 58 * k || i % 2 === 0) labels += text(X(i), y, s.date, i === last ? "b" : "q", "middle");
+      if (!s.sets) labels += text(X(i), y + 17 * k, "no session", "q", "middle");
+    });
+    vals.forEach((v, i) => {
+      if (v === null) return;
+      marks += i === last ? dot(X(i), Y(v), 6 * k, "m-now") : i === before ? box(X(i) - 6.5 * k, Y(v) - 6.5 * k, 13 * k, 13 * k, "m-was") : dot(X(i), Y(v), 4 * k, "m-old");
+      if (!(i === last || i === before || i === 0 || (c.tall && stepX >= 62 * k))) return;
+      const near = [vals[i - 1], vals[i + 1]].filter(n => n != null);
+      const mean = near.length ? sum(near) / near.length : v;
+      const below = mean > v || (mean === v && i === before);
+      const str = c.show(v), wide = str.length * (i === last ? 8.4 : 7.8) * k;
+      const lx = X(i) + (i === last ? 8 * k : i === 0 ? -7 * k : 0), ly = Y(v) + (below ? 24 : -12) * k;
+      plates += box((i === last ? lx - wide : i === 0 ? lx : lx - wide / 2) - 3 * k, ly - 14 * k, wide + 6 * k, 19 * k, "m-plate");
+      labels += text(lx, ly, str, i === last ? "b" : "", i === last ? "end" : i === 0 ? "start" : "middle");
+    });
+    const body = grid + plates + links + marks + labels;
+    const label = c.name + ", one point a week. " + R.sessions.map(s => s.date + ": " + (s.sets ? c.show(c.of(s)) + (s === prev ? ", previous session" : s === cur ? ", this session" : "") : "no session")).join("; ") + ".";
+    return frame(w, top + plotH + 46 * k, k, c.name, label, body);
+  }
+
+  const charts = [
+    ["chart-pairs", drawPairs],
+    ["chart-heart", drawHeart],
+    ["chart-volume", (w, k) => drawTrend(w, k, { name: "Total volume in lb", tall: true, left: 58, min: 13200, max: 14900, ticks: [13500, 14000, 14500], of: total, show: fmt })],
+    ["chart-sets", (w, k) => drawTrend(w, k, { name: "Working sets completed", left: 30, min: 15.4, max: 18.9, ticks: [16, 17, 18], of: setCount, show: v => v + " of " + R.plannedSets })],
+    ["chart-minutes", (w, k) => drawTrend(w, k, { name: "Session length in minutes", left: 30, min: 45, max: 59, ticks: [48, 52, 56], of: s => s.minutes, show: v => v + " min" })],
+    ["chart-avg", (w, k) => drawTrend(w, k, { name: "Average heart rate in beats a minute", left: 36, min: 113, max: 126, ticks: [115, 120, 125], of: s => s.hrAvg, show: v => v + " bpm" })],
+    ["chart-peak", (w, k) => drawTrend(w, k, { name: "Peak heart rate in beats a minute", left: 36, min: 144, max: 157, ticks: [145, 150, 155], of: s => s.hrPeak, show: v => v + " bpm" })]
+  ].map(pair => ({ host: document.getElementById(pair[0]), draw: pair[1], drawn: "" }));
+
+  // Each chart is drawn at the width of its column, so its labels keep their size on a phone and on a wide screen.
+  // A screen that is not showing has no width yet. It gets a default width now and is redrawn when it opens.
+  function render(chart, width) {
+    const k = parseFloat(getComputedStyle(root).fontSize) / 17.5;
+    const w = Math.max(280, Math.round(width || chart.host.clientWidth || 720));
+    if (chart.drawn === w + " " + k) return;
+    chart.drawn = w + " " + k;
+    chart.host.innerHTML = chart.draw(w, k);
+  }
+  const watcher = new ResizeObserver(entries => {
+    for (const entry of entries) if (entry.contentRect.width) render(charts.find(chart => chart.host === entry.target));
+  });
+  charts.forEach(chart => { render(chart); watcher.observe(chart.host); });
+  window.addEventListener("beforeprint", () => charts.forEach(chart => render(chart, 680)));
+  window.addEventListener("afterprint", () => charts.forEach(chart => render(chart)));
+})();
+</script>
+</body>
+</html>
